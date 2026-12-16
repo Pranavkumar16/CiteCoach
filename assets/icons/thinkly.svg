@@ -1,5 +1,7 @@
-<svg width="1024" height="1024" viewBox="0 0 1024 1024" xmlns="http://www.w3.org/2000/svg">
-<defs><linearGradient id="sea" x2="1" y2="1"><stop stop-color="#09365e"/><stop offset=".58" stop-color="#006e80"/><stop offset="1" stop-color="#15b69b"/></linearGradient></defs><rect width="1024" height="1024" fill="url(#sea)"/>
-<path fill="#f3fffd" d="M512 189 C91 189 80 629 266 708 L221 873 443 781 C952 820 966 189 512 189Z"/>
-<path fill="#ff7367" d="M512 252 Q534 453 734 479 Q534 503 512 707 Q486 503 292 479 Q487 453 512 252Z"/>
+<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 100 100">
+<defs><linearGradient id="ocean" x1="0" y1="0" x2=".94" y2="1"><stop stop-color="#061f38"/><stop offset=".56" stop-color="#074d64"/><stop offset="1" stop-color="#00877e"/></linearGradient><linearGradient id="fold" x2=".45" y2="1"><stop stop-color="#178e99"/><stop offset=".6" stop-color="#52f1c7"/><stop offset="1" stop-color="#baffed"/></linearGradient></defs>
+<rect width="100" height="100" fill="url(#ocean)"/>
+<path fill="url(#fold)" d="M45 30H66L55 65Q52 76 39 78L31 79Z"/>
+<path fill="#fff" d="M17 42Q20 22 40 22H83Q80 42 61 42Z"/>
+<path fill="#ff947b" d="M72 49Q73 58 82 59Q73 60 72 69Q71 60 62 59Q71 58 72 49Z"/>
 </svg>

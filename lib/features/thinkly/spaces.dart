@@ -1,3 +1,4 @@
+import 'listen.dart';
 import 'package:citecoach/core/widgets/liquid_glass.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -131,6 +132,7 @@ class _SpacesState extends ConsumerState<Spaces> {
 
   Future<void> create(String kind) async {
     String name = '', instructions = '';
+    final editor = TextEditingController();
     final ok = await showDialog<bool>(
         context: context,
         builder: (ctx) => StatefulBuilder(
@@ -148,9 +150,22 @@ class _SpacesState extends ConsumerState<Spaces> {
                                   : 'Meeting brief'),
                           onChanged: (v) => update(() => name = v.trim())),
                       TextField(
+                          controller: editor,
                           maxLength: 350,
                           maxLines: 4,
                           decoration: InputDecoration(
+                              suffixIcon: IconButton(
+                                  tooltip: 'Dictate instructions',
+                                  icon: const Icon(Icons.mic_none),
+                                  onPressed: () async {
+                                    final speech = await dictate(ctx);
+                                    if (speech != null && ctx.mounted) {
+                                      editor.text = speech.characters
+                                          .take(350)
+                                          .toString();
+                                      update(() => instructions = editor.text);
+                                    }
+                                  }),
                               labelText: kind == 'agent'
                                   ? 'How should it answer?'
                                   : 'Task to repeat',
@@ -286,6 +301,7 @@ class _SpacesState extends ConsumerState<Spaces> {
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
                           SelectableText(answer),
+                          Speak(answer),
                           if (sources.isNotEmpty) ...[
                             const Divider(),
                             Text('Pages used\n$sources',
@@ -355,10 +371,53 @@ class _SpacesState extends ConsumerState<Spaces> {
                       onSubmitted: (s) => run(s),
                       decoration: InputDecoration(
                           hintText: 'Ask about $space',
+                          prefixIcon: IconButton(
+                              tooltip: 'Speak a question or name a Flow',
+                              icon: const Icon(Icons.mic_none),
+                              onPressed: busy
+                                  ? null
+                                  : () async {
+                                      final spoken = await dictate(context);
+                                      if (!mounted || spoken == null) return;
+                                      final name = spoken
+                                          .toLowerCase()
+                                          .replaceFirst(RegExp(r'^run '), '')
+                                          .trim();
+                                      final match = tools.where((t) =>
+                                          t['kind'] == 'flow' &&
+                                          t['name'].toString().toLowerCase() ==
+                                              name);
+                                      if (match.length == 1) {
+                                        await run(match.first['instructions']
+                                            as String);
+                                      } else if (name == 'make a quiz') {
+                                        await run(
+                                            'Make three questions with answers.');
+                                      } else if (name == 'create a brief') {
+                                        await run(
+                                            'Summarise and list next steps.');
+                                      } else if (name == 'find action items') {
+                                        await run(
+                                            'action due review submit send',
+                                            local: true);
+                                      } else {
+                                        field.text = spoken.characters
+                                            .take(300)
+                                            .toString();
+                                      }
+                                    }),
                           suffixIcon: IconButton(
                               tooltip: 'Ask this Space',
                               onPressed: busy ? null : () => run(field.text),
                               icon: const Icon(Icons.arrow_circle_up))))),
+            if (kind == 'agent')
+              OutlinedButton.icon(
+                  onPressed: busy ? null : () => dictate(context, agent: agent),
+                  icon: const Icon(Icons.graphic_eq),
+                  label: const Text('Listen with selected agent')),
+            if (kind == 'flow')
+              const Text(
+                  'Tap a task, or use the mic above and say “Run” followed by its name.'),
             if (kind == 'flow')
               Wrap(spacing: 6, children: [
                 ActionChip(

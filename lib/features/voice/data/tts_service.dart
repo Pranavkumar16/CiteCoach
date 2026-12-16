@@ -35,7 +35,7 @@ class TtsService {
 
   bool _isInitialized = false;
   TtsState _state = TtsState.stopped;
-  
+
   // Settings
   double _volume = 1.0;
   double _pitch = 1.0;
@@ -107,6 +107,23 @@ class TtsService {
       await _tts.setPitch(_pitch);
       await _tts.setSpeechRate(_speechRate);
       await _tts.setLanguage(_language);
+      if (Platform.isAndroid) {
+        final voices = (await _tts.getVoices as List)
+            .whereType<Map>()
+            .where((v) =>
+                v['network_required'] == '0' &&
+                v['locale'].toString().startsWith('en') &&
+                !v['features'].toString().contains('notInstalled'))
+            .toList();
+        if (voices.isEmpty) return false;
+        final voice = voices.firstWhere((v) => v['locale'] == _language,
+            orElse: () => voices.first);
+        if (await _tts.setVoice({
+              'name': voice['name'].toString(),
+              'locale': voice['locale'].toString()
+            }) !=
+            1) return false;
+      }
 
       // iOS specific settings
       if (Platform.isIOS) {
@@ -152,8 +169,6 @@ class TtsService {
     }
 
     try {
-      debugPrint('TtsService: Speaking: "${text.substring(0, text.length.clamp(0, 50))}..."');
-
       // Set up progress callback if provided
       if (onProgress != null) {
         _tts.setProgressHandler((text, start, end, word) {
@@ -234,7 +249,7 @@ class TtsService {
   /// Get available languages.
   Future<List<String>> getLanguages() async {
     if (!_isInitialized) await initialize();
-    
+
     final languages = await _tts.getLanguages;
     return languages.cast<String>();
   }
@@ -242,7 +257,7 @@ class TtsService {
   /// Get available voices.
   Future<List<Map<String, String>>> getVoices() async {
     if (!_isInitialized) await initialize();
-    
+
     final voices = await _tts.getVoices;
     return voices.cast<Map<String, String>>();
   }
@@ -250,7 +265,7 @@ class TtsService {
   /// Check if a language is available.
   Future<bool> isLanguageAvailable(String language) async {
     if (!_isInitialized) await initialize();
-    
+
     final result = await _tts.isLanguageAvailable(language);
     return result == 1;
   }

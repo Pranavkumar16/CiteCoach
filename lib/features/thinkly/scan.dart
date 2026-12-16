@@ -1,3 +1,4 @@
+import 'listen.dart';
 import 'package:citecoach/core/widgets/liquid_glass.dart';
 import '../../core/database/database_provider.dart';
 import 'dart:io';
@@ -470,6 +471,7 @@ class _ReviewState extends ConsumerState<ReviewScreen> {
               child: Padding(
                   padding: const EdgeInsets.all(18),
                   child: SelectableText(result))),
+        if (result.isNotEmpty) Speak(result),
         const SizedBox(height: 16),
         TextField(
             controller: title,

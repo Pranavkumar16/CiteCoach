@@ -70,6 +70,8 @@ Future<void> main() async {
     await expectText('Continue', tap: true);
     await expectText('Download for offline use');
     await expectText('Use scanning and maths without AI', tap: true);
+    await expectText('Listen to meeting');
+    await expectText('Scan',tap:true);
     await expectText('Open camera');
     await expectText('Chat', tap: true);
     await expectText('Thinkly Spaces', tap: true);

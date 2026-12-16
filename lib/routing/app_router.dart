@@ -137,9 +137,11 @@ GoRouter createRouter(Ref ref) {
           GoRoute(
             path: AppRoutes.home,
             name: 'home',
-            builder: (context, state) => const ScanScreen(),
+            builder: (context, state) => const AskScreen(),
           ),
-          GoRoute(path: '/ask', builder: (context, state) => const AskScreen()),
+          GoRoute(
+              path: '/scan', builder: (context, state) => const ScanScreen()),
+          GoRoute(path: '/ask', redirect: (_, __) => '/home'),
           GoRoute(
             path: '/tools',
             builder: (context, state) => const HomeScreen(),
@@ -252,7 +254,7 @@ class _MainShell extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final db = ref.watch(databaseProvider);
     final location = GoRouterState.of(context).uri.path;
-    if (!db.hasValue && location != '/home' && location != '/settings') {
+    if (!db.hasValue && location != '/scan' && location != '/settings') {
       return Scaffold(
           body: Center(
               child: db.hasError
@@ -261,11 +263,11 @@ class _MainShell extends ConsumerWidget {
                       child: const Text('Retry opening local library'))
                   : const CircularProgressIndicator()));
     }
-    const paths = ['/ask', AppRoutes.home, AppRoutes.library, AppRoutes.learn];
+    const paths = [AppRoutes.home, '/scan', AppRoutes.library, AppRoutes.learn];
     final index = paths.indexOf(location);
     if (index < 0) return child;
     return Scaffold(
-        extendBody: true,
+        extendBody: false,
         body: child,
         bottomNavigationBar: SafeArea(
             top: false,

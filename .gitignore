@@ -51,3 +51,4 @@ android/app/src/main/cpp/llama.cpp/
 # CocoaPods
 ios/Pods/
 ios/.symlinks/
+android/app/src/main/assets/voice-en/

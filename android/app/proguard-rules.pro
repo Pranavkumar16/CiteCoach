@@ -12,3 +12,6 @@
 -keepclasseswithmembers,includedescriptorclasses class com.citecoach.citecoach.LlmPlugin {
     native <methods>;
 }
+-keep class org.vosk.** { *; }
+-keep class com.sun.jna.** { *; }
+-dontwarn com.sun.jna.**

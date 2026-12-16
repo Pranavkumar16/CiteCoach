@@ -1,3 +1,4 @@
+import 'listen.dart';
 import 'package:citecoach/core/widgets/liquid_glass.dart';
 import 'spaces.dart';
 import 'package:flutter/material.dart';
@@ -85,17 +86,29 @@ class _AskState extends ConsumerState<AskScreen> {
     final colors = Theme.of(context).colorScheme;
     final ready = ref.watch(setupProvider).isModelDownloaded;
     return Scaffold(
-        appBar: AppBar(title: const Text('Ask Thinkly'), actions: [
-          if (messages.isNotEmpty)
-            IconButton(
-                tooltip: 'Clear chat',
-                onPressed: busy ? null : () => setState(messages.clear),
-                icon: const Icon(Icons.delete_outline)),
-          IconButton(
-              tooltip: 'Settings',
-              onPressed: () => context.push('/settings'),
-              icon: const Icon(Icons.settings_outlined))
-        ]),
+        appBar: AppBar(
+            title: Row(children: [
+              ClipRRect(
+                  borderRadius: BorderRadius.circular(10),
+                  child: Image.asset('assets/icons/app_icon.png',
+                      width: 34,
+                      height: 34,
+                      errorBuilder: (_, __, ___) =>
+                          const Icon(Icons.auto_awesome))),
+              const SizedBox(width: 10),
+              const Text('Thinkly')
+            ]),
+            actions: [
+              if (messages.isNotEmpty)
+                IconButton(
+                    tooltip: 'Clear chat',
+                    onPressed: busy ? null : () => setState(messages.clear),
+                    icon: const Icon(Icons.delete_outline)),
+              IconButton(
+                  tooltip: 'Settings',
+                  onPressed: () => context.push('/settings'),
+                  icon: const Icon(Icons.settings_outlined))
+            ]),
         body: SafeArea(
             child: Column(children: [
           Expanded(
@@ -103,35 +116,54 @@ class _AskState extends ConsumerState<AskScreen> {
                   controller: scroll,
                   padding: const EdgeInsets.all(20),
                   children: [
-                LiquidGlass(
-                    child: ListTile(
-                        textColor: Colors.white,
-                        iconColor: Colors.white,
-                        contentPadding: const EdgeInsets.symmetric(
-                            horizontal: 20, vertical: 8),
-                        leading: const Icon(Icons.workspaces_outline),
-                        title: const Text("Thinkly Spaces"),
-                        subtitle: const Text("Documents, agents and flows"),
-                        trailing: const Icon(Icons.chevron_right),
-                        onTap: () => Navigator.push(
-                            context,
-                            MaterialPageRoute(
-                                builder: (_) => const Spaces())))),
                 if (messages.isEmpty) ...[
-                  const SizedBox(height: 24),
-                  Icon(Icons.auto_awesome_rounded,
-                      color: colors.primary, size: 62),
-                  const SizedBox(height: 20),
-                  Text('What would you like to know?',
-                      textAlign: TextAlign.center,
-                      style: Theme.of(context).textTheme.headlineSmall),
-                  const SizedBox(height: 28),
+                  const SizedBox(height: 6),
+                  Text('How can I help?',
+                      style: Theme.of(context).textTheme.headlineLarge),
+                  const SizedBox(height: 8),
+                  Text(
+                      ready
+                          ? 'Offline AI is ready'
+                          : 'Finish setup to start chatting',
+                      style: Theme.of(context).textTheme.bodyMedium),
+                  const SizedBox(height: 22),
+                  LiquidGlass(
+                      child: ListTile(
+                          textColor: Colors.white,
+                          iconColor: Colors.white,
+                          contentPadding: const EdgeInsets.symmetric(
+                              horizontal: 20, vertical: 15),
+                          leading:
+                              const Icon(Icons.workspaces_outline, size: 30),
+                          title: const Text('Thinkly Spaces',
+                              style: TextStyle(fontWeight: FontWeight.w700)),
+                          subtitle: const Text('Documents, agents and flows'),
+                          trailing: const Icon(Icons.chevron_right),
+                          onTap: () => Navigator.push(
+                              context,
+                              MaterialPageRoute(
+                                  builder: (_) => const Spaces())))),
+                  const SizedBox(height: 16),
+                  Card(
+                      child: ListTile(
+                          leading: const Icon(Icons.graphic_eq),
+                          title: const Text('Listen to meeting'),
+                          subtitle:
+                              const Text('Turn speech into notes and tasks'),
+                          trailing: const Icon(Icons.chevron_right),
+                          onTap: () => dictate(context,
+                              agent: 'You are a meeting assistant.'))),
+                  const SizedBox(height: 22),
+                  Text('Quick actions',
+                      style: Theme.of(context).textTheme.titleMedium),
+                  const SizedBox(height: 10),
                   for (final choice in [
-                    ('Why do leaves look green?', Icons.eco_outlined),
+                    ('Scan a document', Icons.document_scanner_outlined),
                     ('Explain my notes', Icons.library_books_outlined),
                     ('Create a maths test', Icons.school_outlined)
                   ])
                     Card(
+                        margin: const EdgeInsets.only(bottom: 8),
                         child: ListTile(
                             leading: Icon(choice.$2),
                             title: Text(choice.$1),
@@ -146,8 +178,7 @@ class _AskState extends ConsumerState<AskScreen> {
                                   Icons.library_books_outlined) {
                                 context.go('/library');
                               } else {
-                                field.text = choice.$1;
-                                if (ready) send();
+                                context.go('/scan');
                               }
                             })),
                   const SizedBox(height: 15),
@@ -179,6 +210,10 @@ class _AskState extends ConsumerState<AskScreen> {
                                       ? colors.onPrimary
                                       : colors.onSurface,
                                   fontSize: 16)))),
+                if (!busy && messages.isNotEmpty)
+                  Align(
+                      alignment: Alignment.centerLeft,
+                      child: Speak(messages.last.$2)),
                 if (busy) const LinearProgressIndicator()
               ])),
           Padding(
@@ -193,6 +228,18 @@ class _AskState extends ConsumerState<AskScreen> {
                       onSubmitted: (_) => send(),
                       decoration: InputDecoration(
                           hintText: 'Ask a question',
+                          prefixIcon: IconButton(
+                              tooltip: 'Speak',
+                              icon: const Icon(Icons.mic_none),
+                              onPressed: busy
+                                  ? null
+                                  : () async {
+                                      final speech = await dictate(context);
+                                      if (mounted && speech != null)
+                                        field.text = speech.characters
+                                            .take(500)
+                                            .toString();
+                                    }),
                           counterText: '',
                           border: OutlineInputBorder(
                               borderRadius: BorderRadius.circular(26)),

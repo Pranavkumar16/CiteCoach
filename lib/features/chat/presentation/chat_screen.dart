@@ -1,3 +1,4 @@
+import '../../thinkly/listen.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
@@ -127,9 +128,7 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
 
   void _handleVoiceStart() async {
     ref.read(appHapticsProvider).medium();
-    final result = await context.push<String>(
-      '${AppRoutes.voiceInput}?documentId=${widget.documentId}',
-    );
+    final result = await dictate(context);
 
     if (mounted && result != null && result.isNotEmpty) {
       ref
@@ -262,6 +261,12 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
                                     )
                                   : _buildMessageList(chatState, document),
                         ),
+                        if (!chatState.isGenerating &&
+                            chatState.messages.isNotEmpty &&
+                            chatState.messages.last.isAssistant)
+                          Align(
+                              alignment: Alignment.centerLeft,
+                              child: Speak(chatState.messages.last.content)),
                         if (chatState.isGenerating)
                           GenerationStatus(
                             label: chatState.activity,

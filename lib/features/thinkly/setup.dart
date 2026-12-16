@@ -111,7 +111,7 @@ class _Setup extends ConsumerState<OfflineSetup> {
                 child: SingleChildScrollView(
                     padding: const EdgeInsets.all(26),
                     child: Column(mainAxisSize: MainAxisSize.min, children: [
-                      Text('✦ Thinkly',
+                      Text('Thinkly',
                           style: theme.textTheme.headlineMedium?.copyWith(
                               color: scheme.primary,
                               fontWeight: FontWeight.w800)),

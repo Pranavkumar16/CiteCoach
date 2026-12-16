@@ -1,3 +1,4 @@
+import '../../setup/presentation/splash_screen.dart';
 import '../../../core/database/database_provider.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -67,7 +68,15 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
       appBar: AppBar(title: const Text('Settings'), centerTitle: false),
       body: ListView(
         children: [
-          // ========== APPEARANCE ==========
+          ListTile(
+              leading: const Icon(Icons.play_circle_outline),
+              title: const Text('Watch introduction'),
+              subtitle: const Text('Meet Thinkly and your agents · 35 sec'),
+              trailing: const Icon(Icons.chevron_right),
+              onTap: () => Navigator.push(
+                  context,
+                  MaterialPageRoute(
+                      builder: (_) => const SplashScreen(replay: true)))),
           _buildSectionHeader('Appearance'),
           const ThemeSelector(),
           ListTile(

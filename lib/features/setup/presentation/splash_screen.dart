@@ -11,7 +11,8 @@ import '../providers/setup_provider.dart';
 
 /// The locally bundled introduction runs once per installation.
 class SplashScreen extends ConsumerStatefulWidget {
-  const SplashScreen({super.key});
+  final bool replay;
+  const SplashScreen({super.key, this.replay = false});
 
   @override
   ConsumerState<SplashScreen> createState() => _SplashScreenState();
@@ -35,15 +36,16 @@ class _SplashScreenState extends ConsumerState<SplashScreen> {
 
   Future<void> _start() async {
     final prefs = ref.read(sharedPreferencesProvider);
-    if (ref.read(setupProvider).currentStep != SetupStep.splash ||
-        prefs.getBool(_seen) == true ||
-        MediaQuery.disableAnimationsOf(context)) {
+    if (!widget.replay &&
+        (ref.read(setupProvider).currentStep != SetupStep.splash ||
+            prefs.getBool(_seen) == true ||
+            MediaQuery.disableAnimationsOf(context))) {
       _finish();
       return;
     }
     try {
       // Record the first attempt, including skip and interrupted playback.
-      await prefs.setBool(_seen, true);
+      if (!widget.replay) await prefs.setBool(_seen, true);
       if (!mounted || _finished) return;
       final video = VideoPlayerController.asset('assets/video/welcome.mp4');
       _player = video;
@@ -53,8 +55,9 @@ class _SplashScreenState extends ConsumerState<SplashScreen> {
       if (!mounted || _finished) return;
       video.addListener(_checkPlayback);
       setState(() => _ready = true);
-      _timeout =
-          Timer(video.value.duration + const Duration(seconds: 5), _finish);
+      if (!widget.replay)
+        _timeout =
+            Timer(video.value.duration + const Duration(seconds: 5), _finish);
       await video.play();
     } catch (_) {
       _finish();
@@ -71,6 +74,10 @@ class _SplashScreenState extends ConsumerState<SplashScreen> {
     _finished = true;
     _timeout?.cancel();
     _player?.removeListener(_checkPlayback);
+    if (widget.replay) {
+      Navigator.pop(context);
+      return;
+    }
     final step = ref.read(setupProvider).currentStep;
     if (step == SetupStep.splash) {
       ref.read(setupProvider.notifier).completeSplash();
@@ -111,6 +118,29 @@ class _SplashScreenState extends ConsumerState<SplashScreen> {
                           fontSize: 34,
                           fontWeight: FontWeight.bold)),
             ),
+            if (widget.replay && _ready)
+              Positioned(
+                  bottom: 5,
+                  left: 12,
+                  right: 12,
+                  child: Row(children: [
+                    IconButton.filledTonal(
+                        tooltip: 'Play or pause',
+                        icon: Icon(_player!.value.isPlaying
+                            ? Icons.pause
+                            : Icons.play_arrow),
+                        onPressed: () async {
+                          if (_player!.value.isPlaying) {
+                            await _player!.pause();
+                          } else {
+                            await _player!.play();
+                          }
+                          if (mounted) setState(() {});
+                        }),
+                    Expanded(
+                        child: VideoProgressIndicator(_player!,
+                            allowScrubbing: true))
+                  ])),
             if (_ready)
               Positioned(
                 top: 8,
@@ -132,7 +162,7 @@ class _SplashScreenState extends ConsumerState<SplashScreen> {
                     backgroundColor: const Color(0xffE6F8F5),
                     foregroundColor: const Color(0xff085975)),
                 onPressed: _finish,
-                child: const Text('Skip'),
+                child: Text(widget.replay ? 'Close' : 'Skip'),
               ),
             ),
           ],

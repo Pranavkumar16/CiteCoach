@@ -35,6 +35,9 @@ jobs:
       - name: Prepare pinned Android inference source
         run: bash scripts/setup_llama.sh
 
+      - name: Prepare offline English speech
+        run: bash scripts/voice.sh
+
       - name: Get dependencies
         run: flutter pub get
 
