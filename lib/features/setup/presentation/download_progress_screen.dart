@@ -63,7 +63,7 @@ class _DownloadProgressScreenState
                 const SizedBox(height: AppDimensions.spacing3xl),
                 _buildProgressSection(context, setupState),
                 const SizedBox(height: AppDimensions.spacingXl),
-                if (setupState.hasError) _buildErrorSection(context, ref),
+                if (setupState.hasError) _buildErrorSection(context),
                 _buildStatusInfo(context, setupState),
                 const Spacer(),
                 _buildControls(context, ref, setupState),
@@ -181,8 +181,7 @@ class _DownloadProgressScreenState
     );
   }
 
-  Widget _buildErrorSection(BuildContext context, WidgetRef ref) {
-    final setupState = ref.watch(setupProvider);
+  Widget _buildErrorSection(BuildContext context) {
     return Container(
       margin: const EdgeInsets.only(bottom: AppDimensions.spacingMd),
       padding: const EdgeInsets.all(AppDimensions.spacingMd),
@@ -214,7 +213,7 @@ class _DownloadProgressScreenState
                       ),
                 ),
                 Text(
-                  setupState.downloadError ?? '',
+                  'Check your connection and free space, then try again.',
                   style: Theme.of(context).textTheme.bodySmall?.copyWith(
                         color: AppColors.textSecondary,
                       ),

@@ -1,3 +1,4 @@
+import 'package:flutter/services.dart' show MethodChannel;
 import 'dart:io';
 import 'dart:typed_data';
 
@@ -29,15 +30,24 @@ enum DocumentType {
   /// Human-readable label.
   String get label {
     switch (this) {
-      case DocumentType.pdf: return 'PDF';
-      case DocumentType.scannedPdf: return 'Scanned PDF';
-      case DocumentType.docx: return 'Word Document';
-      case DocumentType.doc: return 'Word Document (Legacy)';
-      case DocumentType.txt: return 'Text File';
-      case DocumentType.markdown: return 'Markdown';
-      case DocumentType.epub: return 'EPUB';
-      case DocumentType.image: return 'Image';
-      case DocumentType.unknown: return 'Unknown';
+      case DocumentType.pdf:
+        return 'PDF';
+      case DocumentType.scannedPdf:
+        return 'Scanned PDF';
+      case DocumentType.docx:
+        return 'Word Document';
+      case DocumentType.doc:
+        return 'Word Document (Legacy)';
+      case DocumentType.txt:
+        return 'Text File';
+      case DocumentType.markdown:
+        return 'Markdown';
+      case DocumentType.epub:
+        return 'EPUB';
+      case DocumentType.image:
+        return 'Image';
+      case DocumentType.unknown:
+        return 'Unknown';
     }
   }
 
@@ -45,14 +55,20 @@ enum DocumentType {
   String get iconName {
     switch (this) {
       case DocumentType.pdf:
-      case DocumentType.scannedPdf: return 'picture_as_pdf';
+      case DocumentType.scannedPdf:
+        return 'picture_as_pdf';
       case DocumentType.docx:
-      case DocumentType.doc: return 'description';
+      case DocumentType.doc:
+        return 'description';
       case DocumentType.txt:
-      case DocumentType.markdown: return 'text_snippet';
-      case DocumentType.epub: return 'menu_book';
-      case DocumentType.image: return 'image';
-      case DocumentType.unknown: return 'insert_drive_file';
+      case DocumentType.markdown:
+        return 'text_snippet';
+      case DocumentType.epub:
+        return 'menu_book';
+      case DocumentType.image:
+        return 'image';
+      case DocumentType.unknown:
+        return 'insert_drive_file';
     }
   }
 
@@ -71,29 +87,49 @@ enum DocumentType {
   static DocumentType fromExtension(String filePath) {
     final ext = p.extension(filePath).toLowerCase();
     switch (ext) {
-      case '.pdf': return DocumentType.pdf;
-      case '.docx': return DocumentType.docx;
-      case '.doc': return DocumentType.doc;
-      case '.txt': return DocumentType.txt;
+      case '.pdf':
+        return DocumentType.pdf;
+      case '.docx':
+        return DocumentType.docx;
+      case '.doc':
+        return DocumentType.doc;
+      case '.txt':
+        return DocumentType.txt;
       case '.md':
-      case '.markdown': return DocumentType.markdown;
-      case '.epub': return DocumentType.epub;
+      case '.markdown':
+        return DocumentType.markdown;
+      case '.epub':
+        return DocumentType.epub;
       case '.jpg':
       case '.jpeg':
       case '.png':
       case '.bmp':
       case '.webp':
       case '.tiff':
-      case '.tif': return DocumentType.image;
-      default: return DocumentType.unknown;
+      case '.tif':
+        return DocumentType.image;
+      default:
+        return DocumentType.unknown;
     }
   }
 
   /// All supported file extensions.
   static List<String> get supportedExtensions => [
-    'pdf', 'docx', 'doc', 'txt', 'md', 'markdown',
-    'epub', 'jpg', 'jpeg', 'png', 'bmp', 'webp', 'tiff', 'tif',
-  ];
+        'pdf',
+        'docx',
+        'doc',
+        'txt',
+        'md',
+        'markdown',
+        'epub',
+        'jpg',
+        'jpeg',
+        'png',
+        'bmp',
+        'webp',
+        'tiff',
+        'tif',
+      ];
 }
 
 /// Result of text extraction from any document type.
@@ -190,29 +226,49 @@ class DocumentTextExtractor {
       // otherwise large textbooks can freeze Android and trigger an ANR.
       final extracted = await compute(_extractPdfPagesInBackground, bytes);
       final pageCount = extracted.pageCount;
-      onProgress?.call(pageCount, pageCount == 0 ? 1 : pageCount, 'Extracted PDF');
+      if (Platform.isAndroid) {
+        for (int index = 0; index < pageCount; index++) {
+          if (extracted.pages.containsKey(index + 1)) continue;
+          onProgress?.call(
+              index + 1, pageCount, 'Reading page ${index + 1} on this device');
+          String? snapshot;
+          try {
+            snapshot = await const MethodChannel('thinkly/pdf')
+                .invokeMethod<String>(
+                    'page', {'path': filePath, 'index': index});
+            if (snapshot == null) continue;
+            final pageText = (await _runOcr(snapshot)).trim();
+            if (pageText.isNotEmpty) extracted.pages[index + 1] = pageText;
+          } on Exception {
+            continue;
+          } finally {
+            if (snapshot != null) {
+              try {
+                await File(snapshot).delete();
+              } on FileSystemException {/* Android also clears app cache. */}
+            }
+          }
+        }
+      }
+      onProgress?.call(
+          pageCount, pageCount == 0 ? 1 : pageCount, 'Extracted PDF');
       if (extracted.pages.isEmpty) {
         return ExtractionResult.error(
-          'No selectable text found in this PDF. Scanned PDF OCR is not yet supported.',
+          'No selectable text found in this PDF. Try a clear photo of the page.',
         );
       }
       return ExtractionResult(
         documentType: DocumentType.pdf,
         pageCount: pageCount,
-        pages: extracted.pages,
+        pages: {
+          for (int i = 1; i <= pageCount; i++)
+            if (extracted.pages.containsKey(i)) i: extracted.pages[i]!
+        },
       );
     } catch (e) {
       debugPrint('DocumentTextExtractor: PDF extraction failed: $e');
       return ExtractionResult.error('PDF extraction failed: $e');
     }
-  }
-
-  /// OCR a single PDF page by rendering to image then running ML Kit.
-  Future<String> _ocrPdfPage(PdfDocument document, int pageIndex) async {
-    // PDF page-to-image rendering is not supported by syncfusion_flutter_pdf.
-    // Scanned PDF pages without embedded text will return empty.
-    debugPrint('DocumentTextExtractor: PDF OCR not available for page $pageIndex (no image renderer)');
-    return '';
   }
 
   // ========== Word Document Extraction ==========
@@ -259,9 +315,8 @@ class DocumentTextExtractor {
 
       final docType = DocumentType.fromExtension(filePath);
       // For markdown, strip common syntax for cleaner text
-      final cleanedText = docType == DocumentType.markdown
-          ? _stripMarkdown(text)
-          : text;
+      final cleanedText =
+          docType == DocumentType.markdown ? _stripMarkdown(text) : text;
 
       onProgress?.call(1, 1, 'Processing...');
       final pages = _splitIntoVirtualPages(cleanedText);
@@ -472,9 +527,11 @@ _PdfPagesResult _extractPdfPagesInBackground(Uint8List bytes) {
     final extractor = PdfTextExtractor(document);
     for (var i = 0; i < count; i++) {
       try {
-        final text = extractor.extractText(startPageIndex: i, endPageIndex: i)
-            .replaceAll(RegExp(r'\s+'), ' ').trim();
-        if (text.length > 20) pages[i + 1] = text;
+        final text = extractor
+            .extractText(startPageIndex: i, endPageIndex: i)
+            .replaceAll(RegExp(r'\s+'), ' ')
+            .trim();
+        if (text.isNotEmpty) pages[i + 1] = text;
       } catch (e) {
         debugPrint('PDF page ${i + 1} extraction failed: $e');
       }

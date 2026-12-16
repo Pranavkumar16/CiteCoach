@@ -1,89 +1,36 @@
-# CiteCoach
+# Thinkly Free 1.1
 
-**Offline Document Intelligence with Evidence-Based Answers**
+Open the source directory in Android Studio or VS Code. The adjacent cut directory holds the editable animated welcome. The video is already bundled in assets/video/welcome.mp4.
 
-CiteCoach is a mobile app that lets you ask questions about your documents and get AI-powered answers grounded in specific page citations — all running entirely on your device with no cloud dependency.
+## Build for Android
 
-## Features
+Use Flutter 3.38.5, JDK 17, Android SDK with platform and build tools, CMake and the NDK selected by Flutter. Target a physical ARM64 Android device running API 24 or newer. From this directory run
 
-- **Evidence-Based Q&A** — Ask questions about uploaded documents and receive answers with inline page citations you can tap to jump directly to the source
-- **Fully Offline** — On-device LLM (Gemma 2B) and embedding model (MiniLM-L6-v2) ensure complete privacy with no API keys or network calls required after setup
-- **Multi-Format Support** — PDF, scanned PDF (with OCR), DOCX, DOC, TXT, Markdown, EPUB, and images (JPG, PNG, BMP, WebP, TIFF)
-- **Voice Input & Output** — Speech-to-text for asking questions and text-to-speech for listening to answers
-- **Built-in PDF Reader** — View documents with page navigation without leaving the app
-- **Smart Retrieval** — Hybrid RAG pipeline combining BM25 keyword search with semantic embeddings for accurate context retrieval
-- **Response Caching** — Previously asked questions return instant answers from local cache
-
-## How It Works
-
-1. **Upload** a document from your device
-2. **Process** — CiteCoach extracts text, chunks it, and generates embeddings on-device
-3. **Ask** — Type or speak a question about your document
-4. **Get Answers** — Receive AI-generated responses with page-level citations linking back to the source text
-
-## Tech Stack
-
-| Layer | Technology |
-|---|---|
-| Framework | Flutter (Dart ^3.5.0) |
-| State Management | Riverpod |
-| Navigation | go_router |
-| Database | SQLite (sqflite) |
-| LLM | Gemma 2B Instruct Q4 via platform channels (MediaPipe on Android, MLX/CoreML on iOS) |
-| Embeddings | MiniLM-L6-v2 (TFLite) with TF-IDF fallback |
-| OCR | Google ML Kit (on-device) |
-| PDF | Syncfusion Flutter PDF |
-| HTTP | Dio (model download with resume support) |
-
-## Architecture
-
-The project follows **Clean Architecture** organized by feature:
-
-```
-lib/
-├── core/                # Shared infrastructure (theme, database, constants, widgets)
-├── features/
-│   ├── setup/           # Onboarding & model download
-│   ├── library/         # Document management
-│   ├── processing/      # Text extraction & embedding generation
-│   ├── reader/          # PDF viewer
-│   ├── chat/            # Q&A interface with RAG
-│   ├── voice/           # Speech-to-text & text-to-speech
-│   └── settings/        # App configuration
-└── routing/             # Navigation
-```
-
-## Platforms
-
-- **Android** — MediaPipe for LLM inference, Google ML Kit for OCR
-- **iOS** — MLX/CoreML for LLM inference, Google ML Kit for OCR
-
-## Getting Started
-
-### Prerequisites
-
-- Flutter SDK (Dart ^3.5.0)
-- Android Studio or Xcode
-
-### Setup
-
-```bash
-# Clone the repository
-git clone https://github.com/pranavkumar16/CiteCoach.git
-cd CiteCoach
-
-# Install dependencies
+```sh
 flutter pub get
-
-# Run code generation
-dart run build_runner build
-
-# Run the app
+flutter test
+flutter build apk --debug --target-platform android-arm64
 flutter run
 ```
 
-On first launch, CiteCoach will guide you through downloading the on-device AI models (~1.5 GB for the LLM, ~22 MB for embeddings).
+The APK output is build/app/outputs/flutter-apk/app-debug.apk. The Dart package and Android application ID retain citecoach for compatibility with existing imports and native bindings. The bundled inference sources are from llama.cpp b7548. If a later Git checkout omits this ignored directory, run bash scripts/setup_llama.sh before building. Use source as the repository root for GitHub Actions. The iOS project is inherited and the Android native integration is the supported target for this handoff.
 
-## License
+## Walkthrough
 
-See [LICENSE](LICENSE) for details.
+1. On first launch, play or skip the 26-second introduction. Sound starts muted. Complete the one-time in-app download with at least 2 GB free. The app checks the file size and SHA-256. Scanning and arithmetic practice can also run without AI setup.
+2. Try Chat for everyday questions. Scan a page, select a PDF or paste text. Review OCR before saving to Library. Open a saved file for questions with references.
+3. In Chat open Thinkly Spaces. Choose Work, Education or Personal. Tap the folder to assign a Library document. Selecting a file that already belongs to another Space moves it. All originals remain accessible from Library.
+4. Under Agents, create a named instruction profile or choose a preset. Ask a question. Under Flows, save a repeatable task or run a brief, quiz or action search. These are user-triggered tasks. They use up to four keyword-ranked page excerpts in the selected Space. The action search uses local keyword matching. Review the pages before relying on an answer.
+5. Under Learn make a Primary 1–3 arithmetic test with 5, 10, 20 or 30 questions. Choose a topic or mixed practice. Share the student paper and key separately. The samples folder in this archive shows both formats. The generator does not replicate an uploaded exam format.
+
+## Design and video
+
+The Flutter interface uses a blue-to-teal gradient, frosted controls and opaque reading surfaces. High contrast or reduced motion suppresses the glass blur. See lib/core/widgets/liquid_glass.dart. The icon source is assets/icons/thinkly.svg. To regenerate the icons install @resvg/resvg-js and run node scripts/render-icon.cjs.
+
+To edit the introduction use cut/film/index.html. In cut run npm ci, bash render.sh and bash finish.sh on Linux with Node 24, Python, NumPy, SciPy and FFmpeg. The last step replaces the bundled video. Retain both sibling directories.
+
+## Validation and release limits
+
+The Dart frontend, native ARM64 inference library and Kotlin bridge compiled separately. Headless checks covered setup with the introduction already marked seen, navigation, local Space filtering and moving files, saved tool records, test generation and the presence of both export controls. The arithmetic harness checked 13,500 answers and PDF contents. The two tool scripts are development harnesses for a Flutter engine with SQLite FFI.
+
+Before distributing, resolve packages, run the complete Flutter test suite and verify on a physical phone. Test first launch, pause and resume, offline inference in airplane mode, camera permissions, scanned PDF OCR, sharing and deletion. Check data retention, speech services and file destinations before using sensitive material. Spaces filter retrieval within one app and share one local database. They provide no separate authentication or per-Space encryption. Review third-party licenses and configure your own signing key before store distribution. The inherited release build uses debug signing.

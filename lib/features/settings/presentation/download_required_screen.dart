@@ -54,8 +54,8 @@ class DownloadRequiredScreen extends ConsumerWidget {
 
               // Description
               Text(
-                'To chat with your documents, CiteCoach needs to download '
-                'CiteCoach AI. This is a one-time download and '
+                'To chat with your documents, Thinkly needs to download '
+                'Thinkly AI. This is a one-time download and '
                 'all processing will happen offline on your device.',
                 style: Theme.of(context).textTheme.bodyLarge?.copyWith(
                       color: AppColors.textSecondary,
@@ -113,13 +113,7 @@ class DownloadRequiredScreen extends ConsumerWidget {
                     text: 'Download Now',
                     onPressed: () async {
                       await ref.read(setupProvider.notifier).startDownload();
-                      // After download completes, go back
-                      if (context.mounted) {
-                        final state = ref.read(setupProvider);
-                        if (state.isModelDownloaded) {
-                          context.pop();
-                        }
-                      }
+                      if(context.mounted)context.go('/setup/download');
                     },
                     icon: Icons.download,
                   ),

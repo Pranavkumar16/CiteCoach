@@ -4,6 +4,8 @@ import 'package:go_router/go_router.dart';
 
 import '../../../core/constants/constants.dart';
 import '../../setup/data/model_downloader.dart';
+import '../../setup/providers/setup_provider.dart';
+import '../../chat/data/llm_service.dart';
 
 /// Screen showing AI model details, storage usage, and management options.
 class ModelInfoScreen extends ConsumerStatefulWidget {
@@ -218,7 +220,15 @@ class _ModelInfoScreenState extends ConsumerState<ModelInfoScreen> {
             onPressed: () async {
               Navigator.pop(ctx);
               final downloader = ref.read(modelDownloaderProvider);
+              final notifier=ref.read(setupProvider.notifier);
+              final engine=ref.read(llmServiceProvider);
+              await engine.stopGeneration();
+              engine.dispose();
+              ref.invalidate(llmServiceProvider);
               await downloader.deleteModels();
+              if(await downloader.isModelDownloaded() || !mounted)return;
+              await notifier.removedOfflineData();
+              if(!mounted)return;
               await _loadModelInfo();
               if (mounted) {
                 ScaffoldMessenger.of(context).showSnackBar(

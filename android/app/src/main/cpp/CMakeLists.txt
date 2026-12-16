@@ -44,9 +44,5 @@ if(EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/llama.cpp/CMakeLists.txt")
     target_compile_definitions(citecoach_llm PRIVATE LLAMA_AVAILABLE=1)
 
 else()
-    message(WARNING "llama.cpp NOT found, building stub library")
-
-    # Build a stub that just returns errors
-    add_library(citecoach_llm SHARED llm_stub.cpp)
-    target_link_libraries(citecoach_llm log)
+    message(FATAL_ERROR "Missing offline inference library. Run bash scripts/setup_llama.sh from the app root.")
 endif()

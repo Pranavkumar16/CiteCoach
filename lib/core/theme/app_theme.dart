@@ -10,10 +10,11 @@ abstract final class AppTheme {
   /// This replaces the static [light] getter for theme-aware screens.
   static ThemeData fromExtension(AppThemeData ext) {
     final brightness = ext.isDark ? Brightness.dark : Brightness.light;
-    final colorScheme = ColorScheme(
+    final colorScheme = ColorScheme.fromSeed(
+      seedColor: const Color(0xff006B76),
       brightness: brightness,
       primary: ext.accentSolid,
-      onPrimary: ext.isDark ? const Color(0xFF271B21) : Colors.white,
+      onPrimary: ext.isDark ? const Color(0xFF0B2A3B) : Colors.white,
       secondary: ext.accentEnd,
       onSecondary: Colors.white,
       surface: ext.surface,
@@ -22,6 +23,12 @@ abstract final class AppTheme {
       onError: Colors.white,
     );
 
+    final shape =
+        RoundedRectangleBorder(borderRadius: AppDimensions.borderRadiusLg);
+    final fieldShape = OutlineInputBorder(
+      borderRadius: AppDimensions.borderRadiusLg,
+      borderSide: BorderSide(color: ext.borderStrong),
+    );
     return ThemeData(
       useMaterial3: true,
       brightness: brightness,
@@ -29,7 +36,6 @@ abstract final class AppTheme {
       colorScheme: colorScheme,
       scaffoldBackgroundColor: ext.background,
       extensions: [ext],
-
       appBarTheme: AppBarTheme(
         backgroundColor: ext.surface,
         foregroundColor: ext.textPrimary,
@@ -56,7 +62,6 @@ abstract final class AppTheme {
                 statusBarBrightness: Brightness.light,
               ),
       ),
-
       cardTheme: CardThemeData(
         color: ext.surfaceElevated,
         elevation: 0,
@@ -66,7 +71,6 @@ abstract final class AppTheme {
         ),
         margin: EdgeInsets.zero,
       ),
-
       dialogTheme: DialogThemeData(
         backgroundColor: ext.surfaceElevated,
         surfaceTintColor: Colors.transparent,
@@ -83,12 +87,42 @@ abstract final class AppTheme {
           color: ext.textSecondary,
         ),
       ),
-
       bottomSheetTheme: BottomSheetThemeData(
         backgroundColor: ext.surfaceElevated,
         surfaceTintColor: Colors.transparent,
       ),
-
+      filledButtonTheme: FilledButtonThemeData(
+        style: FilledButton.styleFrom(
+          minimumSize: const Size(64, 52),
+          shape: shape,
+          padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 14),
+          textStyle: const TextStyle(
+              fontFamily: 'Lexend', fontSize: 15, fontWeight: FontWeight.w600),
+        ),
+      ),
+      outlinedButtonTheme: OutlinedButtonThemeData(
+        style: OutlinedButton.styleFrom(
+          minimumSize: const Size(64, 50),
+          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+          shape: shape,
+        ),
+      ),
+      inputDecorationTheme: InputDecorationThemeData(
+        filled: true,
+        fillColor: ext.surfaceElevated,
+        contentPadding: AppDimensions.paddingAllMd,
+        border: fieldShape,
+        enabledBorder: fieldShape,
+        focusedBorder: fieldShape.copyWith(
+          borderSide: BorderSide(color: ext.accentSolid, width: 2),
+        ),
+        hintStyle: TextStyle(color: ext.textSecondary),
+      ),
+      navigationBarTheme: NavigationBarThemeData(
+        backgroundColor: ext.surfaceElevated,
+        indicatorColor: colorScheme.primaryContainer,
+        height: 72,
+      ),
       bottomNavigationBarTheme: BottomNavigationBarThemeData(
         backgroundColor: ext.surface,
         selectedItemColor: ext.accentSolid,
@@ -96,18 +130,15 @@ abstract final class AppTheme {
         type: BottomNavigationBarType.fixed,
         elevation: 0,
       ),
-
       dividerTheme: DividerThemeData(
         color: ext.border,
         thickness: 1,
         space: 0,
       ),
-
       listTileTheme: ListTileThemeData(
         iconColor: ext.textSecondary,
         textColor: ext.textPrimary,
       ),
-
       switchTheme: SwitchThemeData(
         thumbColor: WidgetStateProperty.resolveWith((states) {
           if (states.contains(WidgetState.selected)) {
@@ -123,7 +154,6 @@ abstract final class AppTheme {
         }),
         trackOutlineColor: WidgetStateProperty.all(Colors.transparent),
       ),
-
       sliderTheme: SliderThemeData(
         activeTrackColor: ext.accentSolid,
         inactiveTrackColor: ext.border,
@@ -131,28 +161,98 @@ abstract final class AppTheme {
         overlayColor: ext.accentSolid.withOpacity(0.2),
         valueIndicatorColor: ext.accentSolid,
       ),
-
       textTheme: _buildTextTheme(ext.textPrimary, ext.textSecondary),
     );
   }
 
   static TextTheme _buildTextTheme(Color primary, Color secondary) {
     return TextTheme(
-      displayLarge: TextStyle(fontFamily: 'Lexend', fontSize: 48, fontWeight: FontWeight.w800, letterSpacing: -1.5, color: primary),
-      displayMedium: TextStyle(fontFamily: 'Lexend', fontSize: 36, fontWeight: FontWeight.w800, letterSpacing: -1, color: primary),
-      displaySmall: TextStyle(fontFamily: 'Lexend', fontSize: 28, fontWeight: FontWeight.w800, letterSpacing: -0.5, color: primary),
-      headlineLarge: TextStyle(fontFamily: 'Lexend', fontSize: 24, fontWeight: FontWeight.w700, letterSpacing: -0.3, color: primary),
-      headlineMedium: TextStyle(fontFamily: 'Lexend', fontSize: 20, fontWeight: FontWeight.w700, letterSpacing: -0.2, color: primary),
-      headlineSmall: TextStyle(fontFamily: 'Lexend', fontSize: 18, fontWeight: FontWeight.w700, color: primary),
-      titleLarge: TextStyle(fontFamily: 'Lexend', fontSize: 18, fontWeight: FontWeight.w600, color: primary),
-      titleMedium: TextStyle(fontFamily: 'Lexend', fontSize: 16, fontWeight: FontWeight.w600, color: primary),
-      titleSmall: TextStyle(fontFamily: 'Lexend', fontSize: 14, fontWeight: FontWeight.w600, color: primary),
-      bodyLarge: TextStyle(fontFamily: 'Lexend', fontSize: 16, fontWeight: FontWeight.w400, color: primary, height: 1.6),
-      bodyMedium: TextStyle(fontFamily: 'Lexend', fontSize: 14, fontWeight: FontWeight.w400, color: primary, height: 1.6),
-      bodySmall: TextStyle(fontFamily: 'Lexend', fontSize: 12, fontWeight: FontWeight.w400, color: secondary, height: 1.5),
-      labelLarge: TextStyle(fontFamily: 'Lexend', fontSize: 14, fontWeight: FontWeight.w600, letterSpacing: 0.1, color: primary),
-      labelMedium: TextStyle(fontFamily: 'Lexend', fontSize: 12, fontWeight: FontWeight.w600, letterSpacing: 0.2, color: secondary),
-      labelSmall: TextStyle(fontFamily: 'Lexend', fontSize: 10, fontWeight: FontWeight.w600, letterSpacing: 0.3, color: secondary),
+      displayLarge: TextStyle(
+          fontFamily: 'Lexend',
+          fontSize: 48,
+          fontWeight: FontWeight.w800,
+          letterSpacing: -1.5,
+          color: primary),
+      displayMedium: TextStyle(
+          fontFamily: 'Lexend',
+          fontSize: 36,
+          fontWeight: FontWeight.w800,
+          letterSpacing: -1,
+          color: primary),
+      displaySmall: TextStyle(
+          fontFamily: 'Lexend',
+          fontSize: 28,
+          fontWeight: FontWeight.w800,
+          letterSpacing: -0.5,
+          color: primary),
+      headlineLarge: TextStyle(
+          fontFamily: 'Lexend',
+          fontSize: 24,
+          fontWeight: FontWeight.w700,
+          letterSpacing: -0.3,
+          color: primary),
+      headlineMedium: TextStyle(
+          fontFamily: 'Lexend',
+          fontSize: 20,
+          fontWeight: FontWeight.w700,
+          letterSpacing: -0.2,
+          color: primary),
+      headlineSmall: TextStyle(
+          fontFamily: 'Lexend',
+          fontSize: 18,
+          fontWeight: FontWeight.w700,
+          color: primary),
+      titleLarge: TextStyle(
+          fontFamily: 'Lexend',
+          fontSize: 18,
+          fontWeight: FontWeight.w600,
+          color: primary),
+      titleMedium: TextStyle(
+          fontFamily: 'Lexend',
+          fontSize: 16,
+          fontWeight: FontWeight.w600,
+          color: primary),
+      titleSmall: TextStyle(
+          fontFamily: 'Lexend',
+          fontSize: 14,
+          fontWeight: FontWeight.w600,
+          color: primary),
+      bodyLarge: TextStyle(
+          fontFamily: 'Lexend',
+          fontSize: 16,
+          fontWeight: FontWeight.w400,
+          color: primary,
+          height: 1.6),
+      bodyMedium: TextStyle(
+          fontFamily: 'Lexend',
+          fontSize: 14,
+          fontWeight: FontWeight.w400,
+          color: primary,
+          height: 1.6),
+      bodySmall: TextStyle(
+          fontFamily: 'Lexend',
+          fontSize: 12,
+          fontWeight: FontWeight.w400,
+          color: secondary,
+          height: 1.5),
+      labelLarge: TextStyle(
+          fontFamily: 'Lexend',
+          fontSize: 14,
+          fontWeight: FontWeight.w600,
+          letterSpacing: 0.1,
+          color: primary),
+      labelMedium: TextStyle(
+          fontFamily: 'Lexend',
+          fontSize: 12,
+          fontWeight: FontWeight.w600,
+          letterSpacing: 0.2,
+          color: secondary),
+      labelSmall: TextStyle(
+          fontFamily: 'Lexend',
+          fontSize: 10,
+          fontWeight: FontWeight.w600,
+          letterSpacing: 0.3,
+          color: secondary),
     );
   }
 
@@ -225,7 +325,8 @@ abstract final class AppTheme {
             vertical: AppDimensions.spacingMd,
           ),
           shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(AppDimensions.buttonRadiusPrimary),
+            borderRadius:
+                BorderRadius.circular(AppDimensions.buttonRadiusPrimary),
           ),
           textStyle: const TextStyle(
             fontFamily: 'Lexend',
@@ -246,7 +347,8 @@ abstract final class AppTheme {
           ),
           side: const BorderSide(color: AppColors.zinc600, width: 1.5),
           shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(AppDimensions.buttonRadiusPrimary),
+            borderRadius:
+                BorderRadius.circular(AppDimensions.buttonRadiusPrimary),
           ),
           textStyle: const TextStyle(
             fontFamily: 'Lexend',

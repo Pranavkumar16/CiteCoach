@@ -193,7 +193,7 @@ class SttService {
     );
 
     final message = error.errorMsg.contains('permission')
-        ? 'Allow microphone access for CiteCoach in your phone Settings.'
+        ? 'Allow microphone access for Thinkly in your phone Settings.'
         : error.errorMsg.contains('network')
         ? 'Your phone’s speech service needs a connection. You can still type your question.'
         : error.errorMsg.contains('no_match') ||

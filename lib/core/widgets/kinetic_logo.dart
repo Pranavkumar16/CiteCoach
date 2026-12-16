@@ -47,7 +47,7 @@ class KineticLogo extends StatelessWidget {
 
 /// Logo color variants for different contexts.
 enum KineticLogoVariant {
-  /// Primary gradient (indigo to purple).
+  /// Primary gradient (blue to teal).
   gradient,
 
   /// White fill for dark backgrounds.

@@ -92,7 +92,7 @@ class LlmService {
       debugPrint('LlmService: Platform error: $e');
       _initializationError = e.code == 'LOW_MEMORY'
           ? 'Not enough available memory for offline AI. Close other apps and try again.'
-          : 'CiteCoach AI could not start. Try again from Settings.';
+          : 'Thinkly AI could not start. Try again from Settings.';
       return false;
     } catch (e) {
       debugPrint('LlmService: Init error: $e');
@@ -120,12 +120,6 @@ class LlmService {
     List<ChatMessage> conversationHistory = const [],
     StreamCallback? onToken,
   }) async {
-    if (_pendingResponse != null) {
-      return GenerationResult.error(
-        'Another answer is still running. Please wait.',
-      );
-    }
-    final requestId = ++_requestId;
     if (!retrievalResult.isSuccess || retrievalResult.context.isEmpty) {
       return GenerationResult.error(
         'No relevant information found in the document.',
@@ -140,6 +134,24 @@ class LlmService {
       history: conversationHistory,
     );
 
+    return _run(prompt, retrievalResult.citations, onToken);
+  }
+
+  Future<String> askOffline(String question) async {
+    final prompt = '<|im_start|>system\nYou are Thinkly. Answer briefly and accurately. Say when uncertain.<|im_end|>\n'
+        '<|im_start|>user\n${question.replaceAll("<|","")}\n/no_think<|im_end|>\n'
+        '<|im_start|>assistant\n<think>\n\n</think>\n\n';
+    final result = await _run(prompt, const [], null);
+    return result.error ?? result.response;
+  }
+
+  Future<GenerationResult> _run(String prompt, List<Citation> sources, StreamCallback? onToken) async {
+    if (_pendingResponse != null) {
+      return GenerationResult.error(
+        'Another answer is still running. Please wait.',
+      );
+    }
+    final requestId = ++_requestId;
     if (!_isModelLoaded) {
       final initialized = await initialize().timeout(
         const Duration(seconds: 60),
@@ -148,7 +160,7 @@ class LlmService {
       if (!initialized) {
         return GenerationResult.error(
           _initializationError ??
-              'Offline AI is not available. Download CiteCoach AI in Settings.',
+              'Offline AI is not available. Download Thinkly AI in Settings.',
         );
       }
     }
@@ -217,12 +229,12 @@ class LlmService {
 
       if (responseText.isEmpty) {
         return GenerationResult.error(
-          'CiteCoach AI returned no answer. Please try again.',
+          'Thinkly AI returned no answer. Please try again.',
         );
       }
 
       // Parse citations from response and clean up
-      final parsed = _parseResponse(responseText, retrievalResult.citations);
+      final parsed = _parseResponse(responseText, sources);
 
       return GenerationResult(
         response: parsed.cleanedText,
@@ -242,14 +254,14 @@ class LlmService {
       return GenerationResult.error(
         e.code == 'CONTEXT'
             ? 'The question and evidence are too long. Try a shorter question.'
-            : 'CiteCoach AI could not finish this answer. Please try again.',
+            : 'Thinkly AI could not finish this answer. Please try again.',
       );
     } catch (e) {
       debugPrint('LlmService: Error: $e');
       await _streamSubscription?.cancel();
       _streamSubscription = null;
       return GenerationResult.error(
-        'CiteCoach AI could not finish this answer. Please try again.',
+        'Thinkly AI could not finish this answer. Please try again.',
       );
     } finally {
       await _streamSubscription?.cancel();
@@ -285,7 +297,7 @@ class LlmService {
     final buffer = StringBuffer();
     buffer.writeln('<|im_start|>user');
     buffer.writeln(
-      'You are CiteCoach. Answer briefly using ONLY the document excerpts. '
+      'You are Thinkly. Answer briefly using ONLY the document excerpts. '
       'Cite every claim using [Page X]. If the excerpts do not answer the '
       'question, say "I could not find this information in the document."',
     );

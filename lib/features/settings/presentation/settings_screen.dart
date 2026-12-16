@@ -1,3 +1,4 @@
+import '../../../core/database/database_provider.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
@@ -114,13 +115,12 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
           const Divider(height: 1),
 
           // ========== AI MODEL ==========
-          _buildSectionHeader('CiteCoach AI'),
+          _buildSectionHeader('Thinkly AI'),
           _buildTile(
             icon: Icons.smart_toy_outlined,
             title: 'Offline AI',
-            subtitle: setupState.isModelDownloaded
-                ? 'Downloaded'
-                : 'Not downloaded',
+            subtitle:
+                setupState.isModelDownloaded ? 'Downloaded' : 'Not downloaded',
             trailing: setupState.isModelDownloaded
                 ? Icon(
                     Icons.check_circle,
@@ -146,6 +146,36 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
 
           const Divider(height: 1),
 
+          ListTile(
+              leading: const Icon(Icons.cleaning_services_outlined),
+              title: const Text('Clear cached answers'),
+              subtitle: const Text('Keeps your documents and chats'),
+              onTap: () async {
+                final confirmed = await showDialog<bool>(
+                    context: context,
+                    builder: (ctx) => AlertDialog(
+                            title: const Text('Clear cached answers?'),
+                            actions: [
+                              TextButton(
+                                  onPressed: () => Navigator.pop(ctx, false),
+                                  child: const Text('Cancel')),
+                              TextButton(
+                                  onPressed: () => Navigator.pop(ctx, true),
+                                  child: const Text('Clear'))
+                            ]));
+                if (!mounted || confirmed != true) return;
+                try {
+                  final db = await ref.read(databaseProvider.future);
+                  await db.delete('question_cache');
+                  if (context.mounted)
+                    ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
+                        content: Text('Cached answers cleared')));
+                } catch (_) {
+                  if (context.mounted)
+                    ScaffoldMessenger.of(context).showSnackBar(
+                        const SnackBar(content: Text('Unable to clear cache')));
+                }
+              }),
           // ========== PERFORMANCE ==========
           _buildSectionHeader('Performance'),
           SwitchListTile(
@@ -241,7 +271,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
           _buildSectionHeader('About'),
           _buildTile(
             icon: Icons.info_outline,
-            title: 'CiteCoach',
+            title: 'Thinkly',
             subtitle: 'Version ${AppStrings.appVersion}',
           ),
           _buildTile(
@@ -413,7 +443,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
             mainAxisSize: MainAxisSize.min,
             children: [
               Text(
-                'CiteCoach is designed with privacy as the foundation.',
+                'Thinkly is designed with privacy as the foundation.',
                 style: TextStyle(fontWeight: FontWeight.w600),
               ),
               SizedBox(height: 12),
@@ -428,7 +458,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
               Text('• Your conversations stay on your device'),
               SizedBox(height: 12),
               Text(
-                'The only network request CiteCoach makes is the '
+                'The only network request Thinkly makes is the '
                 'initial offline AI download.',
               ),
             ],
@@ -448,7 +478,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
     showDialog(
       context: context,
       builder: (ctx) => AlertDialog(
-        title: const Text('Reset CiteCoach?'),
+        title: const Text('Reset Thinkly?'),
         content: const Text(
           'This will delete all documents, conversations, cached responses, '
           'and downloaded AI files. This cannot be undone.',

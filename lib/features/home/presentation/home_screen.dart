@@ -6,7 +6,7 @@ import '../../../core/theme/app_theme_data.dart';
 import '../../../routing/app_router.dart';
 import '../../library/providers/library_provider.dart';
 
-/// The evidence-first landing screen for CiteCoach.
+/// The evidence-first landing screen for Thinkly.
 class HomeScreen extends ConsumerWidget {
   const HomeScreen({super.key});
 
@@ -23,7 +23,7 @@ class HomeScreen extends ConsumerWidget {
         child: ListView(
           padding: const EdgeInsets.fromLTRB(22, 24, 22, 32),
           children: [
-            Text('CiteCoach',
+            Text('Thinkly',
                 style: textTheme.headlineMedium?.copyWith(
                   color: theme.textPrimary, fontWeight: FontWeight.w800)),
             const SizedBox(height: 4),

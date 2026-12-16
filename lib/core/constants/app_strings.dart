@@ -1,9 +1,9 @@
-/// All user-facing strings in CiteCoach.
+/// All user-facing strings in Thinkly.
 /// Centralized for easy localization in the future.
 abstract final class AppStrings {
   // App Info
-  static const String appName = 'CiteCoach';
-  static const String appVersion = '1.0.2';
+  static const String appName = 'Thinkly';
+  static const String appVersion = '1.1.0';
   static const String appTagline = 'Offline document intelligence';
   
   // Setup Flow - Privacy Screen
@@ -11,7 +11,7 @@ abstract final class AppStrings {
   static const String privacySubtitle = 
       'Your documents stay on your device. No data ever leaves.';
   static const String privacyDescription = 
-      'CiteCoach works completely offline. Your documents never leave your device.';
+      'Thinkly works completely offline. Your documents never leave your device.';
   static const String privacyFeature1Title = 'Fully Offline';
   static const String privacyFeature1Desc = 'No internet required after initial setup';
   static const String privacyFeature2Title = 'On-Device AI';
@@ -24,8 +24,8 @@ abstract final class AppStrings {
   static const String modelSetupSubtitle = 
       'Download offline AI to ask questions about your documents';
   static const String modelSetupDescription =
-      'Download CiteCoach AI for offline document questions and answers.';
-  static const String modelName = 'CiteCoach AI';
+      'Download Thinkly AI for offline document questions and answers.';
+  static const String modelName = 'Thinkly AI';
   static const String modelDescription =
       'Offline assistance for understanding your documents';
   static const String modelSize = '1056 MB';
@@ -64,11 +64,11 @@ abstract final class AppStrings {
   // Setup Flow - Complete Screen
   static const String setupCompleteTitle = 'All Set!';
   static const String setupCompleteSubtitle = 
-      'CiteCoach is now fully configured for offline use';
+      'Thinkly is now fully configured for offline use';
   static const String setupCompleteDescription = 
-      'CiteCoach is now fully offline. Import a PDF to start getting evidence-based answers.';
+      'Thinkly is now fully offline. Import a PDF to start getting evidence-based answers.';
   static const String getStarted = 'Get Started';
-  static const String startUsingApp = 'Start Using CiteCoach';
+  static const String startUsingApp = 'Start Using Thinkly';
   static const String capability1Title = 'Read PDFs Anywhere';
   static const String capability1Desc = 'Open and annotate documents offline';
   static const String capability2Title = 'Ask Questions';
@@ -126,7 +126,7 @@ abstract final class AppStrings {
   static const String alwaysActive = 'Always active';
   static const String performance = 'PERFORMANCE';
   static const String lowPowerMode = 'Low-Power Mode';
-  static const String modelInfo = 'CiteCoach AI';
+  static const String modelInfo = 'Thinkly AI';
   static const String voice = 'VOICE';
   static const String speechSpeed = 'Speech Speed';
   static const String normal = 'Normal (1.0x)';
@@ -134,7 +134,7 @@ abstract final class AppStrings {
   // Download Required (when user chose "Download Later")
   static const String downloadRequiredTitle = 'Download Required';
   static const String downloadRequiredDescription =
-      'Download CiteCoach AI to start asking questions and getting evidence-based answers.';
+      'Download Thinkly AI to start asking questions and getting evidence-based answers.';
   static const String downloadRequiredNote = 
       'You can still import and read PDFs. Chat will unlock after download.';
   static const String backToLibrary = 'Back to Library';

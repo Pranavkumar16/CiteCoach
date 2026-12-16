@@ -2,7 +2,7 @@ name: Build Android APK
 
 on:
   push:
-    branches: [ main ]
+    branches: [ main, 'thinkly/android-v1-1' ]
   pull_request:
     branches: [ main ]
   workflow_dispatch:
@@ -32,24 +32,32 @@ jobs:
       - name: Flutter doctor
         run: flutter doctor -v
 
-      - name: Clone llama.cpp for native LLM support
-        run: |
-          git clone --depth 1 https://github.com/ggml-org/llama.cpp.git \
-            android/app/src/main/cpp/llama.cpp
+      - name: Prepare pinned Android inference source
+        run: bash scripts/setup_llama.sh
 
       - name: Get dependencies
         run: flutter pub get
-
-      - name: Generate CiteCoach launcher icons
-        run: |
-          python3 -m pip install --user Pillow
-          python3 scripts/generate_launcher_icons.py
-          dart run flutter_launcher_icons
 
       - name: Test native text streaming
         run: |
           g++ -std=c++17 -Wall -Wextra -fsanitize=address,undefined test/native/utf8_stream_test.cpp -o /tmp/citecoach-utf8-test
           /tmp/citecoach-utf8-test
+
+      - name: Build and verify ARM64 APK
+        run: |
+          flutter build apk --release --target-platform android-arm64
+          APK=build/app/outputs/flutter-apk/app-release.apk
+          SIGNER=$(find "$ANDROID_HOME/build-tools" -name apksigner | sort -V | tail -1)
+          "$SIGNER" verify --verbose "$APK"
+          cp "$APK" Thinkly-1.1-arm64.apk
+          sha256sum Thinkly-1.1-arm64.apk
+
+      - name: Upload APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: thinkly-release-apk
+          path: Thinkly-1.1-arm64.apk
+          retention-days: 30
 
       - name: Run tests
         timeout-minutes: 5
@@ -63,13 +71,3 @@ jobs:
           path: build/ui-previews/*.png
           if-no-files-found: ignore
           retention-days: 14
-
-      - name: Build APK
-        run: flutter build apk --release --verbose
-
-      - name: Upload APK
-        uses: actions/upload-artifact@v4
-        with:
-          name: citecoach-release-apk
-          path: build/app/outputs/flutter-apk/app-release.apk
-          retention-days: 30

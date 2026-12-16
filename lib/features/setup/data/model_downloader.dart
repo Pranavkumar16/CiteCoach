@@ -7,48 +7,28 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:path_provider/path_provider.dart';
 
-/// Check network connectivity before attempting download.
-/// Uses multiple DNS lookups to avoid platform-specific blocking.
-Future<bool> _checkNetworkConnectivity() async {
-  // Try multiple hosts in case one is blocked on certain platforms
-  final hosts = ['dns.google', 'one.one.one.one', 'example.com'];
-  for (final host in hosts) {
-    try {
-      final result = await InternetAddress.lookup(host)
-          .timeout(const Duration(seconds: 5));
-      if (result.isNotEmpty && result[0].rawAddress.isNotEmpty) {
-        return true;
-      }
-    } on SocketException catch (_) {
-      continue;
-    } on TimeoutException catch (_) {
-      continue;
-    } catch (_) {
-      continue;
-    }
-  }
-  return false;
-}
-
 final modelDownloaderProvider = Provider<ModelDownloader>((ref) {
   return ModelDownloader();
 });
 
 enum DownloadStatus { idle, downloading, paused, completed, failed }
 
-/// Internal package identity; product UI uses CiteCoach AI.
+/// Internal package identity; product UI uses Thinkly AI.
 enum ModelVariant {
   qwen317b(
     fileName: 'Qwen3-1.7B-Q4_K_M.gguf',
     sizeBytes: 1107409472,
-    displayName: 'CiteCoach AI',
+    displayName: 'Thinkly AI',
     urls: [
       'https://huggingface.co/unsloth/Qwen3-1.7B-GGUF/resolve/d7f544eead698dbd1f15126ef60b45a1e1933222/Qwen3-1.7B-Q4_K_M.gguf',
     ],
   );
 
-  const ModelVariant({required this.fileName, required this.sizeBytes,
-    required this.displayName, required this.urls});
+  const ModelVariant(
+      {required this.fileName,
+      required this.sizeBytes,
+      required this.displayName,
+      required this.urls});
   final String fileName;
   final int sizeBytes;
   final String displayName;
@@ -75,24 +55,29 @@ class DownloadProgress {
       const DownloadProgress(status: DownloadStatus.idle, progress: 0.0);
   factory DownloadProgress.completed() =>
       const DownloadProgress(status: DownloadStatus.completed, progress: 1.0);
-  factory DownloadProgress.failed(String error) =>
-      DownloadProgress(status: DownloadStatus.failed, progress: 0.0, error: error);
+  factory DownloadProgress.failed(String error) => DownloadProgress(
+      status: DownloadStatus.failed, progress: 0.0, error: error);
 
   String get downloadedSizeFormatted {
-    if (downloadedBytes < 1024 * 1024) return '${(downloadedBytes / 1024).toStringAsFixed(1)} KB';
-    if (downloadedBytes < 1024 * 1024 * 1024) return '${(downloadedBytes / (1024 * 1024)).toStringAsFixed(1)} MB';
+    if (downloadedBytes < 1024 * 1024)
+      return '${(downloadedBytes / 1024).toStringAsFixed(1)} KB';
+    if (downloadedBytes < 1024 * 1024 * 1024)
+      return '${(downloadedBytes / (1024 * 1024)).toStringAsFixed(1)} MB';
     return '${(downloadedBytes / (1024 * 1024 * 1024)).toStringAsFixed(2)} GB';
   }
 
   String get totalSizeFormatted {
-    if (totalBytes < 1024 * 1024) return '${(totalBytes / 1024).toStringAsFixed(1)} KB';
-    if (totalBytes < 1024 * 1024 * 1024) return '${(totalBytes / (1024 * 1024)).toStringAsFixed(1)} MB';
+    if (totalBytes < 1024 * 1024)
+      return '${(totalBytes / 1024).toStringAsFixed(1)} KB';
+    if (totalBytes < 1024 * 1024 * 1024)
+      return '${(totalBytes / (1024 * 1024)).toStringAsFixed(1)} MB';
     return '${(totalBytes / (1024 * 1024 * 1024)).toStringAsFixed(2)} GB';
   }
 
   String get speedFormatted {
     if (speedBytesPerSec < 1024) return '${speedBytesPerSec} B/s';
-    if (speedBytesPerSec < 1024 * 1024) return '${(speedBytesPerSec / 1024).toStringAsFixed(1)} KB/s';
+    if (speedBytesPerSec < 1024 * 1024)
+      return '${(speedBytesPerSec / 1024).toStringAsFixed(1)} KB/s';
     return '${(speedBytesPerSec / (1024 * 1024)).toStringAsFixed(1)} MB/s';
   }
 
@@ -109,7 +94,7 @@ class DownloadProgress {
 /// Model downloader with pinned package verification.
 ///
 /// Features:
-/// - Retry interrupted downloads from the beginning
+/// - Resume interrupted downloads when byte ranges are supported
 /// - Speed tracking and ETA estimation
 /// - Pause/resume support
 /// - SHA-256 integrity verification
@@ -133,7 +118,7 @@ class ModelDownloader {
       'https://huggingface.co/sentence-transformers/all-MiniLM-L6-v2/resolve/main/onnx/model.onnx';
   static const int _embeddingModelSize = 22 * 1024 * 1024; // 22 MB
 
-  late final Dio _dio;
+  late Dio _dio;
   StreamController<DownloadProgress>? _progressController;
   CancelToken? _cancelToken;
   DownloadStatus _status = DownloadStatus.idle;
@@ -243,17 +228,6 @@ class ModelDownloader {
   /// Sequential download: LLM model first, then embedding model.
   Future<void> _startDownloadSequence() async {
     try {
-      // Check network connectivity first
-      final hasNetwork = await _checkNetworkConnectivity();
-      if (!hasNetwork) {
-        _status = DownloadStatus.failed;
-        _progressController?.add(DownloadProgress.failed(
-          'No internet connection. Please check your network settings and try again.',
-        ));
-        debugPrint('ModelDownloader: No network connectivity');
-        return;
-      }
-
       // Phase 1: Download LLM model (95% of progress)
       final variant = await selectedVariant();
       final modelPath = await getModelPath();
@@ -281,6 +255,7 @@ class ModelDownloader {
           progressOffset: 0.95,
         );
       } catch (e) {
+        if (e is DioException && e.type == DioExceptionType.cancel) return;
         debugPrint(
             'ModelDownloader: Embedding download failed (will use TF-IDF fallback): $e');
       }
@@ -316,24 +291,39 @@ class ModelDownloader {
     required double progressWeight,
     required double progressOffset,
   }) async {
+    final token = _cancelToken!;
+    if (savePath.endsWith(modelFileName) && await isModelDownloaded())
+      return true;
     for (int attempt = 0; attempt < _maxRetries; attempt++) {
       for (final url in urls) {
         try {
           final tempPath = '$savePath.tmp';
           final tempFile = File(tempPath);
-          const existingBytes = 0;
-          if (await tempFile.exists()) await tempFile.delete();
+          if (token.isCancelled) throw token.cancelError!;
+          var existingBytes =
+              await tempFile.exists() ? await tempFile.length() : 0;
+          if (existingBytes >= expectedSize ||
+              !savePath.endsWith(modelFileName)) {
+            existingBytes = 0;
+          }
+          if (existingBytes == 0) {
+            if (await tempFile.exists()) await tempFile.delete();
+          }
+          // Only append when the host honours the range request.
 
-          // Restart interrupted transfers; Dio.download does not append ranges.
           await _dio.download(
             url,
             tempPath,
-            cancelToken: _cancelToken,
+            cancelToken: token,
+            fileAccessMode: existingBytes > 0
+                ? FileAccessMode.append
+                : FileAccessMode.write,
             deleteOnError: false,
             options: Options(
-              headers: existingBytes > 0
-                  ? {'Range': 'bytes=$existingBytes-'}
-                  : null,
+              validateStatus: (code) =>
+                  existingBytes > 0 ? code == 206 : code == 200,
+              headers:
+                  existingBytes > 0 ? {'Range': 'bytes=$existingBytes-'} : null,
             ),
             onReceiveProgress: (received, total) {
               if (_status != DownloadStatus.downloading) return;
@@ -374,10 +364,12 @@ class ModelDownloader {
             if (await tempFile.length() != modelSizeBytes ||
                 digest.toString() != modelSha256) {
               await tempFile.delete();
-              throw const FormatException('AI download verification failed. Please retry.');
+              throw const FormatException(
+                  'AI download verification failed. Please retry.');
             }
           }
 
+          if (token.isCancelled) throw token.cancelError!;
           // Move temp to final path
           final finalFile = File(savePath);
           if (await finalFile.exists()) await finalFile.delete();
@@ -387,10 +379,15 @@ class ModelDownloader {
           return true;
         } on DioException catch (e) {
           if (e.type == DioExceptionType.cancel) rethrow;
+          if (e.response?.statusCode == 200 || e.response?.statusCode == 416) {
+            final partial = File('$savePath.tmp');
+            if (await partial.exists()) await partial.delete();
+          }
           debugPrint(
               'ModelDownloader: Attempt ${attempt + 1} failed for $url: $e');
 
           if (attempt == _maxRetries - 1 && url == urls.last) {
+            if (!savePath.endsWith(modelFileName)) return false;
             _status = DownloadStatus.failed;
             final errorMsg = _getUserFriendlyError(e);
             _progressController?.add(DownloadProgress.failed(errorMsg));
@@ -460,14 +457,6 @@ class ModelDownloader {
   Future<void> resumeDownload() async {
     if (_status != DownloadStatus.paused) return;
 
-    final hasNetwork = await _checkNetworkConnectivity();
-    if (!hasNetwork) {
-      _progressController?.add(DownloadProgress.failed(
-        'No internet connection. Please check your network settings and try again.',
-      ));
-      return;
-    }
-
     _status = DownloadStatus.downloading;
     _cancelToken = CancelToken();
     _startDownloadSequence();
@@ -505,6 +494,7 @@ class ModelDownloader {
       final embFile = File(embPath);
       if (await modelFile.exists()) await modelFile.delete();
       if (await embFile.exists()) await embFile.delete();
+      await _cleanupTempFiles();
       debugPrint('ModelDownloader: Models deleted');
     } catch (e) {
       debugPrint('ModelDownloader: Error deleting models: $e');

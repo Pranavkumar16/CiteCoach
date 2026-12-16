@@ -1,9 +1,13 @@
+import 'package:citecoach/core/widgets/liquid_glass.dart';
+import '../core/database/database_provider.dart';
+import '../features/thinkly/scan.dart';
+import '../features/thinkly/ask.dart';
+import '../features/thinkly/setup.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
 import '../core/constants/constants.dart';
-import '../core/widgets/glass_surface.dart';
 import '../features/chat/presentation/chat_screen.dart';
 import '../features/compare/presentation/compare_screen.dart';
 import '../features/home/presentation/home_screen.dart';
@@ -17,10 +21,6 @@ import '../features/settings/presentation/download_required_screen.dart';
 import '../features/settings/presentation/model_info_screen.dart';
 import '../features/settings/presentation/settings_screen.dart';
 import '../features/setup/domain/setup_state.dart';
-import '../features/setup/presentation/download_progress_screen.dart';
-import '../features/setup/presentation/model_setup_screen.dart';
-import '../features/setup/presentation/privacy_screen.dart';
-import '../features/setup/presentation/setup_complete_screen.dart';
 import '../features/setup/presentation/splash_screen.dart';
 import '../features/setup/providers/setup_provider.dart';
 import '../features/voice/presentation/voice_overlay_screen.dart';
@@ -89,6 +89,11 @@ GoRouter createRouter(Ref ref) {
       final isSetupPath = setupPaths.contains(currentPath);
       final isSetupCompleted = setupState.currentStep == SetupStep.done;
 
+      if (currentPath == AppRoutes.splash &&
+          !isSetupCompleted &&
+          setupState.currentStep != SetupStep.splash) {
+        return setupState.currentStep.routePath;
+      }
       if (isSetupCompleted && isSetupPath) return AppRoutes.home;
       if (!isSetupCompleted && !isSetupPath)
         return setupState.currentStep.routePath;
@@ -105,22 +110,22 @@ GoRouter createRouter(Ref ref) {
       GoRoute(
         path: AppRoutes.privacy,
         name: 'privacy',
-        builder: (context, state) => const PrivacyScreen(),
+        builder: (context, state) => const OfflineSetup(),
       ),
       GoRoute(
         path: AppRoutes.modelSetup,
         name: 'modelSetup',
-        builder: (context, state) => const ModelSetupScreen(),
+        builder: (context, state) => const OfflineSetup(),
       ),
       GoRoute(
         path: AppRoutes.downloadProgress,
         name: 'downloadProgress',
-        builder: (context, state) => const DownloadProgressScreen(),
+        builder: (context, state) => const OfflineSetup(),
       ),
       GoRoute(
         path: AppRoutes.setupComplete,
         name: 'setupComplete',
-        builder: (context, state) => const SetupCompleteScreen(),
+        builder: (context, state) => const OfflineSetup(),
       ),
 
       // Main App - Shell Route for bottom navigation
@@ -132,6 +137,11 @@ GoRouter createRouter(Ref ref) {
           GoRoute(
             path: AppRoutes.home,
             name: 'home',
+            builder: (context, state) => const ScanScreen(),
+          ),
+          GoRoute(path: '/ask', builder: (context, state) => const AskScreen()),
+          GoRoute(
+            path: '/tools',
             builder: (context, state) => const HomeScreen(),
           ),
           GoRoute(
@@ -216,9 +226,8 @@ GoRouter createRouter(Ref ref) {
         name: 'voiceInput',
         builder: (context, state) {
           final documentIdStr = state.uri.queryParameters['documentId'];
-          final documentId = documentIdStr != null
-              ? int.tryParse(documentIdStr) ?? 0
-              : 0;
+          final documentId =
+              documentIdStr != null ? int.tryParse(documentIdStr) ?? 0 : 0;
           return VoiceOverlayScreen(documentId: documentId);
         },
       ),
@@ -235,58 +244,55 @@ GoRouter createRouter(Ref ref) {
 }
 
 /// Shell widget for main app screens with bottom navigation.
-class _MainShell extends StatelessWidget {
+class _MainShell extends ConsumerWidget {
   const _MainShell({required this.child});
   final Widget child;
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
+    final db = ref.watch(databaseProvider);
     final location = GoRouterState.of(context).uri.path;
-    final currentIndex = location.startsWith('/settings')
-        ? 2
-        : location.startsWith('/library')
-        ? 1
-        : 0;
-
+    if (!db.hasValue && location != '/home' && location != '/settings') {
+      return Scaffold(
+          body: Center(
+              child: db.hasError
+                  ? FilledButton(
+                      onPressed: () => ref.invalidate(databaseProvider),
+                      child: const Text('Retry opening local library'))
+                  : const CircularProgressIndicator()));
+    }
+    const paths = ['/ask', AppRoutes.home, AppRoutes.library, AppRoutes.learn];
+    final index = paths.indexOf(location);
+    if (index < 0) return child;
     return Scaffold(
-      body: child,
-      bottomNavigationBar: Padding(
-        padding: const EdgeInsets.fromLTRB(12, 4, 12, 8),
-        child: GlassSurface(
-          radius: 26,
-          child: BottomNavigationBar(
-            backgroundColor: Colors.transparent,
-            elevation: 0,
-            currentIndex: currentIndex,
-            type: BottomNavigationBarType.fixed,
-            onTap: (index) {
-              if (index == 0) {
-                context.go(AppRoutes.home);
-              } else if (index == 1) {
-                context.go(AppRoutes.library);
-              } else {
-                context.go(AppRoutes.settings);
-              }
-            },
-            selectedItemColor: Theme.of(context).colorScheme.primary,
-            items: const [
-              BottomNavigationBarItem(
-                icon: Icon(Icons.home_rounded),
-                label: 'Home',
-              ),
-              BottomNavigationBarItem(
-                icon: Icon(Icons.library_books_rounded),
-                label: 'Library',
-              ),
-              BottomNavigationBarItem(
-                icon: Icon(Icons.settings_rounded),
-                label: 'Settings',
-              ),
-            ],
-          ),
-        ),
-      ),
-    );
+        extendBody: true,
+        body: child,
+        bottomNavigationBar: SafeArea(
+            top: false,
+            minimum: const EdgeInsets.fromLTRB(12, 4, 12, 10),
+            child: LiquidGlass(
+                bar: true,
+                radius: 32,
+                child: NavigationBar(
+                    height: 70,
+                    backgroundColor: Colors.transparent,
+                    elevation: 0,
+                    surfaceTintColor: Colors.transparent,
+                    selectedIndex: index,
+                    onDestinationSelected: (i) {
+                      if (i != index) context.go(paths[i]);
+                    },
+                    destinations: const [
+                      NavigationDestination(
+                          icon: Icon(Icons.chat_bubble_outline), label: 'Chat'),
+                      NavigationDestination(
+                          icon: Icon(Icons.camera_alt_outlined), label: 'Scan'),
+                      NavigationDestination(
+                          icon: Icon(Icons.auto_stories_outlined),
+                          label: 'Library'),
+                      NavigationDestination(
+                          icon: Icon(Icons.school_outlined), label: 'Learn')
+                    ]))));
   }
 }
 

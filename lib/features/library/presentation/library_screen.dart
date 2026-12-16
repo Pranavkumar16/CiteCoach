@@ -20,6 +20,7 @@ class LibraryScreen extends ConsumerStatefulWidget {
 }
 
 class _LibraryScreenState extends ConsumerState<LibraryScreen> {
+  String query = "";
   @override
   void initState() {
     super.initState();
@@ -50,6 +51,7 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
               _buildHeader(context, state),
+              if(state.documents.isNotEmpty)Padding(padding:const EdgeInsets.symmetric(horizontal:18,vertical:6),child:TextField(onChanged:(s)=>setState(()=>query=s.trim().toLowerCase()),decoration:const InputDecoration(prefixIcon:Icon(Icons.search),hintText:'Search by title'))),
               Expanded(child: _buildContent(context, state)),
             ],
           ),
@@ -168,6 +170,8 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
       );
     }
 
+    final shown=state.documents.where((d)=>d.title.toLowerCase().contains(query)).toList();
+    if(shown.isEmpty)return const Center(child:Text('No matching documents'));
     return RefreshIndicator(
       onRefresh: () => ref.read(libraryProvider.notifier).refresh(),
       color: _theme(context).accentSolid,
@@ -176,9 +180,9 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
           top: AppDimensions.spacingSm,
           bottom: AppDimensions.spacing4xl + AppDimensions.fabSize,
         ),
-        itemCount: state.documents.length,
+        itemCount: shown.length,
         itemBuilder: (context, index) {
-          final document = state.documents[index];
+          final document = shown[index];
           return DocumentCard(
             document: document,
             onTap: () => _onDocumentTap(document),
@@ -237,7 +241,7 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
               ),
             )
           : const Icon(Icons.add_rounded),
-      label: Text(state.isImporting ? 'Importing...' : 'Import PDF'),
+      label: Text(state.isImporting ? 'Importing...' : 'Import file'),
     );
   }
 

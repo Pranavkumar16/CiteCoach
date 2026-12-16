@@ -1,3 +1,4 @@
+import 'package:shared_preferences/shared_preferences.dart';
 import 'dart:io';
 
 import 'package:flutter/foundation.dart';
@@ -268,6 +269,10 @@ class DocumentRepository {
       final deletedRows = await _table.delete(id);
       if (deletedRows == 0) return false;
 
+      final prefs=await SharedPreferences.getInstance();
+      for(final key in prefs.getKeys()){
+        if(key.startsWith('learn.cards.v1.$id.')||key.startsWith('learn.v1.$id.'))await prefs.remove(key);
+      }
       // Delete the file
       final file = File(doc.filePath);
       if (await file.exists()) {

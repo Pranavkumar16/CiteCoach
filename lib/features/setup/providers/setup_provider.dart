@@ -78,7 +78,8 @@ class SetupNotifier extends StateNotifier<SetupState> {
       clearError: true,
     );
 
-    _downloadSubscription?.cancel();
+    await _downloadSubscription?.cancel();
+    await _repository.saveModelVersion(ModelDownloader.modelVersion);
     final progressStream = _downloader.startDownload();
     
     _downloadSubscription = progressStream.listen(
@@ -148,6 +149,12 @@ class SetupNotifier extends StateNotifier<SetupState> {
       isDownloading: false,
     );
     debugPrint('SetupNotifier: Download error: $error');
+  }
+
+  Future<void> removedOfflineData() async {
+    await _repository.saveModelDownloaded(false);
+    await _repository.saveDownloadProgress(0);
+    state=state.copyWith(isModelDownloaded:false,downloadProgress:0);
   }
 
   /// Pause download.

@@ -65,7 +65,7 @@ enum ThemeVariant {
   String get key => name;
 
   static ThemeVariant fromKey(String? key) {
-    if (key == null) return ThemeVariant.system;
+    if (key == null) return ThemeVariant.daylight;
     return ThemeVariant.values.firstWhere(
       (v) => v.name == key,
       orElse: () => ThemeVariant.system,

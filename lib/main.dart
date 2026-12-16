@@ -5,6 +5,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'app.dart';
+import 'core/services/storage_service.dart' as store;
 import 'core/theme/theme_provider.dart';
 
 /// Entry point for the CiteCoach application.
@@ -34,6 +35,7 @@ void main() async {
     ProviderScope(
       overrides: [
         sharedPreferencesProvider.overrideWithValue(prefs),
+        store.storageServiceProvider.overrideWithValue(store.StorageService(prefs)),
       ],
       child: const CiteCoachApp(),
     ),
