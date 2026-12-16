@@ -1,4 +1,6 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS"/>
+    <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED"/>
     <uses-permission android:name="android.permission.RECORD_AUDIO"/>
     <uses-permission android:name="android.permission.BLUETOOTH" android:maxSdkVersion="30"/>
     <uses-permission android:name="android.permission.BLUETOOTH_ADMIN" android:maxSdkVersion="30"/>
@@ -9,9 +11,16 @@
     <uses-feature android:name="android.hardware.camera" android:required="false"/>
     <application android:allowBackup="false"
         android:networkSecurityConfig="@xml/network_security_config"
-        android:label="Thinkly 1.2"
+        android:label="Thinkly 1.3"
         android:name="${applicationName}"
         android:icon="@mipmap/ic_launcher">
+        <receiver android:name="com.citecoach.citecoach.ReminderReceiver" android:exported="false">
+            <intent-filter>
+                <action android:name="android.intent.action.BOOT_COMPLETED"/>
+                <action android:name="android.intent.action.MY_PACKAGE_REPLACED"/>
+            </intent-filter>
+        </receiver>
+        <activity android:name="com.citecoach.citecoach.ReminderDetail" android:exported="false" android:theme="@android:style/Theme.Material.Light.Dialog.NoActionBar"/>
         <activity
             android:name="com.citecoach.citecoach.MainActivity"
             android:exported="true"

@@ -1,3 +1,4 @@
+import 'reminders.dart';
 import 'listen.dart';
 import 'package:citecoach/core/widgets/liquid_glass.dart';
 import '../../core/database/database_provider.dart';
@@ -472,6 +473,7 @@ class _ReviewState extends ConsumerState<ReviewScreen> {
                   padding: const EdgeInsets.all(18),
                   child: SelectableText(result))),
         if (result.isNotEmpty) Speak(result),
+        if (result.isNotEmpty) SuggestReminders(result),
         const SizedBox(height: 16),
         TextField(
             controller: title,

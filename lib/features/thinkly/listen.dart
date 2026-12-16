@@ -1,3 +1,4 @@
+import 'reminders.dart';
 import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -274,6 +275,7 @@ class _Listen extends ConsumerState<ListenPage> {
                           }),
                   child: const Text('Find tasks')),
               if (analysing) const LinearProgressIndicator(),
+              if (!analysing) SuggestReminders(notes.text),
               if (output.isNotEmpty) ...[SelectableText(output), Speak(output)],
               OutlinedButton.icon(
                   icon: const Icon(Icons.save_outlined),

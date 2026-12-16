@@ -26,7 +26,7 @@ android {
     }
 
     defaultConfig {
-        applicationId = "com.thinkly.offline.fast"
+        applicationId = "com.thinkly.offline.reminders"
         minSdk = 24
         targetSdk = flutter.targetSdkVersion
         versionCode = flutter.versionCode

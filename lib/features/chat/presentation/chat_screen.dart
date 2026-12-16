@@ -1,3 +1,5 @@
+import '../../thinkly/reminders.dart';
+import '../../thinkly/task_time.dart';
 import '../../thinkly/listen.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -89,6 +91,10 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
   }
 
   void _handleSend(String message) {
+    if (TaskTime.request(message)) {
+      reminders(context, message);
+      return;
+    }
     ref.read(appHapticsProvider).light();
     ref.read(chatProvider.notifier).sendMessage(message);
     Future.delayed(const Duration(milliseconds: 100), _scrollToBottom);
@@ -131,6 +137,10 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
     final result = await dictate(context);
 
     if (mounted && result != null && result.isNotEmpty) {
+      if (TaskTime.request(result)) {
+        await reminders(context, result);
+        return;
+      }
       ref
           .read(chatProvider.notifier)
           .sendMessage(result, inputMethod: InputMethod.voice);

@@ -1,3 +1,5 @@
+import 'task_time.dart';
+import 'reminders.dart';
 import 'listen.dart';
 import 'package:citecoach/core/widgets/liquid_glass.dart';
 import 'package:flutter/material.dart';
@@ -193,6 +195,10 @@ class _SpacesState extends ConsumerState<Spaces> {
 
   Future<void> run(String task, {bool local = false}) async {
     if (busy || task.trim().isEmpty) return;
+    if (TaskTime.request(task)) {
+      await reminders(context, task);
+      return;
+    }
     setState(() {
       busy = true;
       answer = sources = '';
@@ -257,7 +263,12 @@ class _SpacesState extends ConsumerState<Spaces> {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     return Scaffold(
-        appBar: AppBar(title: const Text('Thinkly Spaces')),
+        appBar: AppBar(title: const Text('Thinkly Spaces'), actions: [
+          IconButton(
+              onPressed: () => reminders(context),
+              tooltip: 'Reminders',
+              icon: const Icon(Icons.notifications_none))
+        ]),
         body: SafeArea(
             child: ListView(padding: const EdgeInsets.all(18), children: [
           SegmentedButton<String>(
@@ -302,6 +313,7 @@ class _SpacesState extends ConsumerState<Spaces> {
                         children: [
                           SelectableText(answer),
                           Speak(answer),
+                          SuggestReminders(answer),
                           if (sources.isNotEmpty) ...[
                             const Divider(),
                             Text('Pages used\n$sources',

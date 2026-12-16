@@ -1,3 +1,5 @@
+import 'task_time.dart';
+import 'reminders.dart';
 import 'listen.dart';
 import 'package:citecoach/core/widgets/liquid_glass.dart';
 import 'spaces.dart';
@@ -36,6 +38,10 @@ class _AskState extends ConsumerState<AskScreen> {
   Future<void> send() async {
     final q = field.text.trim();
     if (busy || q.isEmpty) return;
+    if (TaskTime.request(q)) {
+      await reminders(context, q);
+      return;
+    }
     final history = messages.reversed
         .take(2)
         .toList()
@@ -99,6 +105,10 @@ class _AskState extends ConsumerState<AskScreen> {
               const Text('Thinkly')
             ]),
             actions: [
+              IconButton(
+                  tooltip: 'Reminders',
+                  onPressed: () => reminders(context),
+                  icon: const Icon(Icons.notifications_none_rounded)),
               if (messages.isNotEmpty)
                 IconButton(
                     tooltip: 'Clear chat',
@@ -158,6 +168,7 @@ class _AskState extends ConsumerState<AskScreen> {
                       style: Theme.of(context).textTheme.titleMedium),
                   const SizedBox(height: 10),
                   for (final choice in [
+                    ('Reminders', Icons.notifications_active_outlined),
                     ('Scan a document', Icons.document_scanner_outlined),
                     ('Explain my notes', Icons.library_books_outlined),
                     ('Create a maths test', Icons.school_outlined)
@@ -169,7 +180,10 @@ class _AskState extends ConsumerState<AskScreen> {
                             title: Text(choice.$1),
                             trailing: const Icon(Icons.chevron_right),
                             onTap: () {
-                              if (choice.$2 == Icons.school_outlined) {
+                              if (choice.$2 ==
+                                  Icons.notifications_active_outlined) {
+                                reminders(context);
+                              } else if (choice.$2 == Icons.school_outlined) {
                                 Navigator.push(
                                     context,
                                     MaterialPageRoute(
@@ -214,6 +228,10 @@ class _AskState extends ConsumerState<AskScreen> {
                   Align(
                       alignment: Alignment.centerLeft,
                       child: Speak(messages.last.$2)),
+                if (!busy &&
+                    messages.isNotEmpty &&
+                    TaskTime.suggestions(messages.last.$2).isNotEmpty)
+                  SuggestReminders(messages.last.$2),
                 if (busy) const LinearProgressIndicator()
               ])),
           Padding(
