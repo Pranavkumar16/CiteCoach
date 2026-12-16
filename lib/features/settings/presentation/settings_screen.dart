@@ -1,3 +1,4 @@
+import '../../thinkly/plan.dart';
 import '../../setup/presentation/splash_screen.dart';
 import '../../../core/database/database_provider.dart';
 import 'package:flutter/material.dart';
@@ -68,6 +69,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
       appBar: AppBar(title: const Text('Settings'), centerTitle: false),
       body: ListView(
         children: [
+          ListTile(leading:const Icon(Icons.workspace_premium_outlined),title:const Text('Thinkly Pro'),subtitle:const Text('Usage and lifetime access'),onTap:()=>Plan.show(context)),
           ListTile(
               leading: const Icon(Icons.play_circle_outline),
               title: const Text('Watch introduction'),

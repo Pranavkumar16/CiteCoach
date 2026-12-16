@@ -11,7 +11,7 @@
     <uses-feature android:name="android.hardware.camera" android:required="false"/>
     <application android:allowBackup="false"
         android:networkSecurityConfig="@xml/network_security_config"
-        android:label="Thinkly 1.3"
+        android:label="Thinkly 1.4"
         android:name="${applicationName}"
         android:icon="@mipmap/ic_launcher">
         <receiver android:name="com.citecoach.citecoach.ReminderReceiver" android:exported="false">

@@ -53,14 +53,25 @@ private class Tasks(val ctx:Context){
         schedule(t)
     }
     fun act(id:Int,op:String){
+        if(op=="brief"){digest();return}
         val t=read(id)?:return
+        val tracked=t.has("key")
+        if(t.optBoolean("done") && op!="delete")return
         if(op=="fire"){
             if(t.getLong("at")>System.currentTimeMillis()+1500L || t.optBoolean("sent"))return
             if(allowed()){
                 val detail=PendingIntent.getActivity(ctx,id,Intent(ctx,ReminderDetail::class.java).putExtra("id",id),FLAGS)
                 val b=if(Build.VERSION.SDK_INT>=26) Notification.Builder(ctx,CHANNEL) else Notification.Builder(ctx).setPriority(Notification.PRIORITY_HIGH).setDefaults(Notification.DEFAULT_ALL)
                 val title=t.getString("title")
-                b.setContentTitle("Thinkly reminder").setContentText(title).setStyle(Notification.BigTextStyle().bigText(title))
+                val due=t.optLong("due")
+                val heading=when {
+                    !tracked -> "Thinkly reminder"
+                    due==0L -> "Still pending?"
+                    due>System.currentTimeMillis()+60000 -> "Due tomorrow"
+                    due<System.currentTimeMillis()-60000 -> "Overdue · Still pending?"
+                    else -> "Due now"
+                }
+                b.setContentTitle(heading).setContentText(title).setStyle(Notification.BigTextStyle().bigText(title))
                   .setSmallIcon(R.drawable.notice).setContentIntent(detail).setCategory(Notification.CATEGORY_REMINDER)
                   .setVisibility(Notification.VISIBILITY_PRIVATE).setAutoCancel(true)
                   .addAction(R.drawable.notice,"Mark done",send(id,"done"))
@@ -70,12 +81,24 @@ private class Tasks(val ctx:Context){
                 t.put("sent",true).put("last",t.getLong("at"))
                 update(t)
             }
-            if(t.getBoolean("daily"))next(t)
+            if(tracked){
+                val now=System.currentTimeMillis()
+                val due=t.getLong("due")
+                val follow=if(due>now+1500) due else now+(86400000L)
+                t.put("at",follow).put("sent",false)
+                update(t)
+                schedule(t)
+            }else if(t.getBoolean("daily"))next(t)
             return
         }
         nm.cancel(id)
-        if(op=="snooze"){
-            t.put("at",System.currentTimeMillis()+600000L).put("sent",false).remove("last")
+        if(tracked && op=="done"){
+            t.put("done",true).put("sent",true)
+            update(t)
+            alarm.cancel(send(id,"fire"))
+            briefing()
+        }else if(op=="snooze"){
+            t.put("snoozed",true).put("at",System.currentTimeMillis()+600000L).put("sent",false).remove("last")
             update(t)
             schedule(t)
         }else if(op=="done" && t.getBoolean("daily")){
@@ -83,9 +106,74 @@ private class Tasks(val ctx:Context){
         }else if(op=="done" || op=="delete"){
             store.edit().remove("task$id").commit()
             alarm.cancel(send(id,"fire"))
+            briefing()
         }
     }
+    fun setTier(item:JSONObject,pro:Boolean){
+        item.put("pro",pro)
+        val due=item.getLong("due")
+        val now=System.currentTimeMillis()
+        if(due>now+86460000L && !item.has("last") && !item.optBoolean("snoozed")){
+            item.put("at",if(pro)due-86400000L else due)
+            schedule(item)
+        }
+        update(item)
+    }
+    fun track(lines:List<Map<String,Any>>,pro:Boolean):Int {
+        val existing=all().filter{it.has("key")}
+        val keys=existing.map{it.getString("key")}.toMutableSet()
+        var count=existing.count{!it.optBoolean("done")}
+        var added=0
+        for(line in lines){
+            val key=line["key"] as String
+            if(!keys.add(key)) continue
+            if(!pro && count>=5) return -1
+            val due=(line["due"] as Number).toLong()
+            val now=System.currentTimeMillis()
+            val id=store.getInt("next",1)
+            val at=when{
+                due==0L -> now+86400000L
+                pro && due-now>86460000L -> due-86400000L
+                else -> maxOf(now+5000L,due)
+            }
+            val item=JSONObject(line).put("id",id).put("at",at).put("daily",false)
+              .put("sent",false).put("pro",pro)
+            check(store.edit().putInt("next",id+1).putString("task$id",item.toString()).commit())
+            schedule(item)
+            count++
+            added++
+        }
+        return added
+    }
+    fun briefing(){
+        val items=all().filter{it.has("key") && !it.optBoolean("done")}
+        val now=System.currentTimeMillis()
+        val next=Calendar.getInstance().apply{
+            set(Calendar.HOUR_OF_DAY,8);set(Calendar.MINUTE,0);set(Calendar.SECOND,0)
+            if(timeInMillis<=now)add(Calendar.DATE,1)
+        }
+        val pi=send(0,"brief")
+        if(items.isEmpty()){alarm.cancel(pi);nm.cancel(0);return}
+        alarm.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP,next.timeInMillis,pi)
+    }
+    private fun digest(){
+        val items=all().filter{it.has("key") && !it.optBoolean("done")}
+        if(items.isNotEmpty() && allowed()){
+            val now=System.currentTimeMillis()
+            val late=items.count{it.getLong("due") in 1L until now}
+            val first=items.minByOrNull{ if(it.getLong("due")==0L) Long.MAX_VALUE else it.getLong("due") }!!
+            val msg="${items.size} pending · $late overdue"+if(first.optBoolean("pro"))" · "+first.getString("title") else ""
+            val open=PendingIntent.getActivity(ctx,0,Intent(ctx,MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP),FLAGS)
+            val b=if(Build.VERSION.SDK_INT>=26) Notification.Builder(ctx,CHANNEL) else Notification.Builder(ctx)
+            b.setSmallIcon(R.drawable.notice).setContentTitle("Thinkly Today").setContentText(msg)
+               .setStyle(Notification.BigTextStyle().bigText(msg)).setAutoCancel(true).setContentIntent(open)
+               .setVisibility(Notification.VISIBILITY_PRIVATE)
+            try{nm.notify(0,b.build())}catch(_:SecurityException){}
+        }
+        briefing()
+    }
     fun restore(){
+        briefing()
         for(t in all())if(!t.optBoolean("sent")){
             if(t.getLong("at")<=System.currentTimeMillis())act(t.getInt("id"),"fire") else schedule(t)
         }
@@ -130,6 +218,29 @@ class ReminderBridge(private val host:Activity,messenger:BinaryMessenger){
                 "settings" -> {
                     val intent=if(Build.VERSION.SDK_INT>=26)Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(Settings.EXTRA_APP_PACKAGE,host.packageName) else Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS,Uri.parse("package:"+host.packageName))
                     host.startActivity(intent);result.success(null)
+                }
+                "verify" -> {
+                    fun decode(s:String)=android.util.Base64.decode(s,android.util.Base64.DEFAULT)
+                    val data=call.argument<String>("data")!!
+                    val order=JSONObject(data)
+                    val publicKey=java.security.KeyFactory.getInstance("RSA").generatePublic(java.security.spec.X509EncodedKeySpec(decode(call.argument<String>("public")!!)))
+                    val verifier=java.security.Signature.getInstance("SHA1withRSA")
+                    verifier.initVerify(publicKey)
+                    verifier.update(data.toByteArray(Charsets.UTF_8))
+                    result.success(verifier.verify(decode(call.argument<String>("signature")!!)) &&
+                       order.getString("packageName")==host.packageName && order.getString("productId")=="thinkly_pro_lifetime" &&
+                       order.getInt("purchaseState")==0 && order.getString("purchaseToken").isNotBlank())
+                }
+                "track" -> {
+                    val count=tasks.track(call.argument<List<Map<String,Any>>>("lines")!!,call.argument<Boolean>("pro")==true)
+                    tasks.briefing()
+                    result.success(count)
+                }
+                "tier" -> {
+                    for(item in tasks.all().filter{it.has("key") && !it.optBoolean("done")}){
+                        tasks.setTier(item,call.argument<Boolean>("pro")==true)
+                    }
+                    result.success(true)
                 }
                 "save" -> {
                     check(tasks.allowed())

@@ -1,0 +1,202 @@
+import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+import 'package:in_app_purchase/in_app_purchase.dart';
+import 'package:in_app_purchase_android/in_app_purchase_android.dart';
+
+const bridge14 = MethodChannel('thinkly/reminders');
+
+class Plan {
+  static const preview = bool.fromEnvironment('PRO_PREVIEW');
+  static const sku = 'thinkly_pro_lifetime';
+  static const key = String.fromEnvironment('PLAY_PUBLIC_KEY');
+  static late SharedPreferences prefs;
+  static final status = ValueNotifier('');
+  static bool get pro =>
+      prefs.getBool(preview ? 'previewAccess' : 'playAccess') ?? false;
+  static String period(String what) =>
+      '$what-${DateTime.now().toIso8601String().substring(0, 7)}';
+  static int used(String what) => prefs.getInt(period(what)) ?? 0;
+  static Future<void> count(String what) async {
+    if (!pro) await prefs.setInt(period(what), used(what) + 1);
+  }
+
+  static Future<bool> allow(BuildContext c, String what, int limit) async {
+    if (pro || used(what) < limit) return true;
+    await show(c, 'Your $limit free $what this month are used.');
+    return false;
+  }
+
+  static Future<void> grant(bool enabled) async {
+    await prefs.setBool(preview ? 'previewAccess' : 'playAccess', enabled);
+    try {
+      await bridge14.invokeMethod('tier', {'pro': enabled});
+    } catch (_) {}
+    status.value = enabled
+        ? 'Pro is active on this phone.'
+        : 'Free plan active.';
+  }
+
+  static void init(SharedPreferences p) {
+    prefs = p;
+    if (preview || key.isEmpty) return;
+    InAppPurchase.instance.purchaseStream.listen(
+      (batch) async {
+        for (final item in batch) {
+          if (item.productID != sku) continue;
+          if (item.status == PurchaseStatus.pending) {
+            status.value = 'Payment pending';
+            continue;
+          }
+          if (item.status != PurchaseStatus.purchased &&
+              item.status != PurchaseStatus.restored) {
+            status.value = 'Purchase cancelled or unavailable.';
+            continue;
+          }
+          try {
+            if (item is! GooglePlayPurchaseDetails) continue;
+            final purchase = item.billingClientPurchase;
+            final valid = await bridge14.invokeMethod<bool>('verify', {
+              'data': purchase.originalJson,
+              'signature': purchase.signature,
+              'public': key,
+            });
+            if (valid != true) {
+              status.value = 'Could not verify this purchase.';
+              continue;
+            }
+            await grant(true);
+            if (item.pendingCompletePurchase)
+              await InAppPurchase.instance.completePurchase(item);
+          } catch (_) {
+            status.value = 'Please try Restore purchases again.';
+          }
+        }
+      },
+      onError: (Object e) {
+        status.value = 'Google Play unavailable.';
+      },
+    );
+  }
+
+  static Future<void> checkout(bool restore) async {
+    if (preview || key.isEmpty) return;
+    try {
+      final shop = InAppPurchase.instance;
+      if (!await shop.isAvailable()) throw StateError('offline');
+      if (restore) {
+        status.value = 'Checking previous purchases…';
+        await shop.restorePurchases();
+        if (!pro) status.value = 'No verified purchase yet.';
+        return;
+      }
+      final result = await shop.queryProductDetails({sku});
+      final product = result.productDetails.single;
+      status.value = 'Confirm ${product.price} in Google Play.';
+      await shop.buyNonConsumable(
+        purchaseParam: PurchaseParam(productDetails: product),
+      );
+    } catch (_) {
+      status.value = 'Connect to Google Play and try again.';
+    }
+  }
+
+  static Future<void> show(BuildContext c, [String reason = '']) async {
+    await showModalBottomSheet<void>(
+      context: c,
+      isScrollControlled: true,
+      useSafeArea: true,
+      showDragHandle: true,
+      builder: (ctx) => SafeArea(
+        child: SingleChildScrollView(
+          padding: const EdgeInsets.fromLTRB(22, 0, 22, 24),
+          child: ValueListenableBuilder<String>(
+            valueListenable: status,
+            builder: (_, message, child) => Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Container(
+                  padding: const EdgeInsets.all(20),
+                  decoration: BoxDecoration(
+                    borderRadius: BorderRadius.circular(24),
+                    gradient: const LinearGradient(
+                      colors: [Color(0xff103353), Color(0xff007269)],
+                    ),
+                  ),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        pro ? 'Thinkly Pro' : 'Unlock Thinkly Pro',
+                        style: const TextStyle(
+                          color: Colors.white,
+                          fontSize: 25,
+                          fontWeight: FontWeight.bold,
+                        ),
+                      ),
+                      const SizedBox(height: 8),
+                      Text(
+                        preview
+                            ? 'S\$29.99 lifetime · Test build'
+                            : 'One payment · Lifetime access',
+                        style: const TextStyle(color: Colors.white),
+                      ),
+                    ],
+                  ),
+                ),
+                if (reason.isNotEmpty)
+                  Padding(
+                    padding: const EdgeInsets.only(top: 14),
+                    child: Text(reason),
+                  ),
+                const SizedBox(height: 16),
+                if (!pro)
+                  Text(
+                    'Free this month   ·   ${used("documents")}/5 documents   ·   ${used("papers")}/3 papers',
+                  ),
+                const SizedBox(height: 10),
+                const Text(
+                  'Free includes Work, one custom agent, one flow and five active tasks. Chat stays free.',
+                ),
+                const SizedBox(height: 12),
+                const Text(
+                  'Keep separate agents for work, study and home. Unlock all Spaces and unlimited documents, practice papers, agents, flows and tracked tasks. Get a heads-up the day before a deadline and see your next priority in the morning briefing. Both plans follow up daily.',
+                ),
+                const SizedBox(height: 14),
+                if (preview) ...[
+                  const Text(
+                    'Preview only. No charge or subscription. Switch back anytime.',
+                  ),
+                  FilledButton(
+                    onPressed: () async {
+                      await grant(!pro);
+                      if (ctx.mounted) Navigator.pop(ctx);
+                    },
+                    child: Text(pro ? 'Return to Free' : 'Try Pro for free'),
+                  ),
+                ] else if (key.isEmpty)
+                  const Text('Purchases are not enabled in this build.')
+                else ...[
+                  if (!pro)
+                    FilledButton(
+                      onPressed: () => checkout(false),
+                      child: const Text('See price on Google Play'),
+                    ),
+                  TextButton(
+                    onPressed: () => checkout(true),
+                    child: const Text('Restore purchases'),
+                  ),
+                ],
+                Text(message),
+                TextButton(
+                  onPressed: () => Navigator.pop(ctx),
+                  child: const Text('Close'),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}

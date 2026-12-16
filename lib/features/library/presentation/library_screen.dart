@@ -1,3 +1,4 @@
+import '../../thinkly/plan.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -246,8 +247,11 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
   }
 
   Future<void> _importPdf() async {
+    if(!await Plan.allow(context,'documents',5)||!mounted)return;
     final document = await ref.read(libraryProvider.notifier).importPdf();
     if (document != null && mounted) {
+      await Plan.count('documents');
+      if(!mounted)return;
       // Navigate to processing screen
       context.goToProcessing(document.id.toString());
     }

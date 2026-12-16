@@ -109,7 +109,7 @@ class RagService {
       // bounded excerpts across the document instead of an empty keyword hit.
       if (isOverviewQuery(query))
         return buildOverview(index,
-            budget: QuickAnswer.topic(query) ? 540 : 1120);
+            budget: QuickAnswer.topic(query) ? 480 : 960);
       if (QuickAnswer.vegetarian(query)) {
         final hits = _bm25Service.search(index, 'vegetarian veg vegan',
             topK: topKChunks);
@@ -181,7 +181,7 @@ class RagService {
       final positions =
           words.map((w) => lower.indexOf(w)).where((v) => v >= 0).toList();
       if (positions.isEmpty) continue;
-      final size = results.length == 1 ? 480 : 300;
+      final size = results.length == 1 ? 380 : 240;
       final offset = (positions.first - 100)
           .clamp(0, raw.length > size ? raw.length - size : 0);
       final excerpt =

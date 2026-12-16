@@ -1,3 +1,4 @@
+import 'features/thinkly/plan.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
@@ -29,6 +30,7 @@ void main() async {
 
   // Eagerly initialize SharedPreferences so the theme provider is ready.
   final prefs = await SharedPreferences.getInstance();
+  Plan.init(prefs);
 
   // Run the app with Riverpod provider scope
   runApp(
