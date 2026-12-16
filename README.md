@@ -1,4 +1,4 @@
-# Thinkly Free 1.1
+# Thinkly Free 1.2
 
 Open the source directory in Android Studio or VS Code. The adjacent cut directory holds the editable animated welcome. The video is already bundled in assets/video/welcome.mp4.
 
@@ -13,7 +13,7 @@ flutter build apk --debug --target-platform android-arm64
 flutter run
 ```
 
-The APK output is build/app/outputs/flutter-apk/app-debug.apk. Android uses com.thinkly.offline.assistant so Thinkly installs separately from CiteCoach. Dart imports and native bindings retain their original namespace. The bundled inference sources are from llama.cpp b7548. If a later Git checkout omits this ignored directory, run bash scripts/setup_llama.sh before building. Use source as the repository root for GitHub Actions. The iOS project is inherited and the Android native integration is the supported target for this handoff.
+The APK output is build/app/outputs/flutter-apk/app-debug.apk. Android uses com.thinkly.offline.fast so Thinkly installs separately from CiteCoach. Dart imports and native bindings retain their original namespace. The bundled inference sources are from llama.cpp b7548. If a later Git checkout omits this ignored directory, run bash scripts/setup_llama.sh before building. Use source as the repository root for GitHub Actions. The iOS project is inherited and the Android native integration is the supported target for this handoff.
 
 ## Walkthrough
 

@@ -77,14 +77,14 @@ class ChatState extends Equatable {
 
   @override
   List<Object?> get props => [
-    documentId,
-    messages,
-    isLoading,
-    isGenerating,
-    streamingContent,
-    activity,
-    error,
-  ];
+        documentId,
+        messages,
+        isLoading,
+        isGenerating,
+        streamingContent,
+        activity,
+        error,
+      ];
 }
 
 /// Provider for the chat notifier, scoped to a document.
@@ -108,10 +108,10 @@ class ChatNotifier extends StateNotifier<ChatState> {
     required ChatRepository repository,
     required RagService ragService,
     required LlmService llmService,
-  }) : _repository = repository,
-       _ragService = ragService,
-       _llmService = llmService,
-       super(const ChatState());
+  })  : _repository = repository,
+        _ragService = ragService,
+        _llmService = llmService,
+        super(const ChatState());
 
   final ChatRepository _repository;
   final RagService _ragService;
@@ -167,7 +167,8 @@ class ChatNotifier extends StateNotifier<ChatState> {
   Future<void> sendMessage(
     String content, {
     InputMethod inputMethod = InputMethod.text,
-  }) => _answerMessage(content, inputMethod: inputMethod);
+  }) =>
+      _answerMessage(content, inputMethod: inputMethod);
 
   Future<void> _answerMessage(
     String content, {
@@ -250,6 +251,22 @@ class ChatNotifier extends StateNotifier<ChatState> {
         return;
       }
 
+      final direct = await _ragService.lookup(documentId, content);
+      if (!_isCurrent(requestId)) return;
+      if (direct != null) {
+        final refs = direct.evidence.entries
+            .map((e) =>
+                Citation(pageNumber: e.key, chunkIndex: 0, text: e.value))
+            .toList();
+        final saved = await _repository.saveMessage(ChatMessage.assistant(
+            documentId: documentId, content: direct.text, citations: refs));
+        if (!_isCurrent(requestId)) return;
+        if (saved == null) throw StateError('Could not save answer');
+        state = state.copyWith(
+            messages: [...state.messages, saved], isGenerating: false);
+        return;
+      }
+
       // Retrieve relevant context
       debugPrint('ChatNotifier: Retrieving context...');
       final retrievalResult = await _ragService.retrieve(
@@ -274,6 +291,18 @@ class ChatNotifier extends StateNotifier<ChatState> {
             ? 'Preparing your answer…'
             : 'Preparing offline AI…',
       );
+      if (!_llmService.isModelLoaded) {
+        final ready = await _llmService
+            .initialize()
+            .timeout(const Duration(seconds: 60), onTimeout: () => false);
+        if (!_isCurrent(requestId)) return;
+        if (!ready) {
+          state = state.copyWith(
+              isGenerating: false, error: _llmService.startupMessage);
+          return;
+        }
+      }
+      state = state.copyWith(activity: 'Reading the selected passages…');
       final generationResult = await _llmService.generate(
         query: content.trim(),
         retrievalResult: retrievalResult,

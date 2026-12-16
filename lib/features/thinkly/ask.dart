@@ -18,6 +18,14 @@ class _AskState extends ConsumerState<AskScreen> {
   final scroll = ScrollController();
   final messages = <(String, String)>[];
   bool busy = false;
+  String partial = '';
+  @override
+  void initState() {
+    super.initState();
+    if (ref.read(setupProvider).isModelDownloaded)
+      ref.read(llmServiceProvider).initialize();
+  }
+
   void bottom() => WidgetsBinding.instance.addPostFrameCallback((_) {
         if (mounted && scroll.hasClients)
           scroll.animateTo(scroll.position.maxScrollExtent,
@@ -42,7 +50,11 @@ class _AskState extends ConsumerState<AskScreen> {
     try {
       final reply = await ref
           .read(llmServiceProvider)
-          .askOffline('$history\nQuestion: $q');
+          .askOffline('$history\nQuestion: $q', onToken: (s) {
+        if (!mounted) return;
+        setState(() => partial += s);
+        bottom();
+      });
       if (mounted) messages.add(('Thinkly', reply));
     } catch (_) {
       if (mounted)
@@ -52,7 +64,10 @@ class _AskState extends ConsumerState<AskScreen> {
         ));
     } finally {
       if (mounted) {
-        setState(() => busy = false);
+        setState(() {
+          busy = false;
+          partial = '';
+        });
         bottom();
       }
     }
@@ -140,7 +155,10 @@ class _AskState extends ConsumerState<AskScreen> {
                       'General chat stays in this session. Open a library document for answers with page references.',
                       textAlign: TextAlign.center)
                 ],
-                for (final m in messages)
+                for (final m in [
+                  ...messages,
+                  if (partial.isNotEmpty) ('Thinkly', partial)
+                ])
                   Align(
                       alignment: m.$1 == 'You'
                           ? Alignment.centerRight

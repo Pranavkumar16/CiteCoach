@@ -77,7 +77,9 @@ class _Setup extends ConsumerState<OfflineSetup> {
           state.hasError
               ? 'Download interrupted'
               : state.isDownloading
-                  ? 'Setting up Thinkly'
+                  ? (progress >= 99
+                      ? 'Verifying download…'
+                      : 'Setting up Thinkly')
                   : 'Download paused',
           state.hasError
               ? 'Check your connection and available storage.'
@@ -163,8 +165,13 @@ class _Setup extends ConsumerState<OfflineSetup> {
                           width: double.infinity,
                           height: 58,
                           child: FilledButton(
-                              onPressed: working ? null : () => next(state),
-                              child: Text(cta))),
+                              onPressed: working ||
+                                      (progress >= 99 && state.isDownloading)
+                                  ? null
+                                  : () => next(state),
+                              child: Text(progress >= 99 && state.isDownloading
+                                  ? "Checking files…"
+                                  : cta))),
                       if (step == SetupStep.modelSetup || downloading)
                         TextButton(
                             onPressed: working

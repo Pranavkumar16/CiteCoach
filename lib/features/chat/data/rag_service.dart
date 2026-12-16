@@ -6,6 +6,7 @@ import '../../../core/database/database_provider.dart';
 import '../../../core/database/tables/document_chunks_table.dart';
 import '../../processing/data/bm25_service.dart';
 import '../domain/chat_message.dart';
+import 'quick_answer.dart';
 
 /// Provider for the RAG service.
 final ragServiceProvider = Provider<RagService>((ref) {
@@ -69,6 +70,22 @@ class RagService {
   /// Cache for BM25 indexes per document.
   final Map<int, BM25Index> _indexCache = {};
 
+  Future<QuickAnswer?> lookup(int documentId, String question) async {
+    final db = _db;
+    if (db == null ||
+        (!QuickAnswer.topic(question) && !QuickAnswer.vegetarian(question)))
+      return null;
+    try {
+      final rows = await db.rawQuery(
+          'SELECT page_number, substr(page_text,1,5500) AS body FROM document_pages WHERE document_id=? ORDER BY page_number LIMIT 12',
+          [documentId]);
+      return QuickAnswer.find(question,
+          {for (final r in rows) r['page_number'] as int: r['body'] as String});
+    } catch (_) {
+      return null;
+    }
+  }
+
   /// Retrieve relevant context for a query.
   Future<RetrievalResult> retrieve(int documentId, String query) async {
     if (_db == null) {
@@ -90,7 +107,16 @@ class RagService {
 
       // Generic overview prompts have no subject keywords to match. Supply
       // bounded excerpts across the document instead of an empty keyword hit.
-      if (isOverviewQuery(query)) return buildOverview(index);
+      if (isOverviewQuery(query))
+        return buildOverview(index,
+            budget: QuickAnswer.topic(query) ? 540 : 1120);
+      if (QuickAnswer.vegetarian(query)) {
+        final hits = _bm25Service.search(index, 'vegetarian veg vegan',
+            topK: topKChunks);
+        return hits.isEmpty
+            ? buildOverview(index, budget: 880)
+            : _buildResult(hits);
+      }
 
       // Search using BM25
       final results = _bm25Service.search(index, query, topK: topKChunks);
@@ -101,9 +127,8 @@ class RagService {
       }
 
       // Filter by minimum score
-      final filtered = results
-          .where((r) => r.score >= minScoreThreshold)
-          .toList();
+      final filtered =
+          results.where((r) => r.score >= minScoreThreshold).toList();
 
       if (filtered.isEmpty) {
         debugPrint('RagService: All results below score threshold');
@@ -113,11 +138,64 @@ class RagService {
       debugPrint('RagService: Found ${filtered.length} relevant chunks');
 
       // Build context and citations within token limit
+      if (query.trim().split(RegExp(r'\s+')).length <= 6 &&
+          !RegExp(r'\b(all|compare|every|list|summari[sz]e|explain|detail|details)\b',
+                  caseSensitive: false)
+              .hasMatch(query)) {
+        final words = query
+            .toLowerCase()
+            .split(RegExp(r'[^a-z0-9]+'))
+            .where((w) =>
+                w.length > 2 &&
+                !{
+                  'the',
+                  'what',
+                  'how',
+                  'does',
+                  'are',
+                  'for',
+                  'this',
+                  'that',
+                  'which',
+                  'where',
+                  'when'
+                }.contains(w))
+            .toList();
+        if (words.isNotEmpty) return focused(filtered, words);
+      }
       return _buildResult(filtered);
     } catch (e) {
       debugPrint('RagService: Retrieval error: $e');
       return RetrievalResult.error('Retrieval failed: ${e.toString()}');
     }
+  }
+
+  RetrievalResult focused(List<BM25Result> results, List<String> words) {
+    final parts = <String>[];
+    final citations = <Citation>[];
+    for (final hit in results.take(2)) {
+      final c = hit.chunk;
+      final raw = c.text.replaceAll(RegExp(r'\s+'), ' ').trim();
+      if (raw.isEmpty) continue;
+      final lower = raw.toLowerCase();
+      final positions =
+          words.map((w) => lower.indexOf(w)).where((v) => v >= 0).toList();
+      if (positions.isEmpty) continue;
+      final size = results.length == 1 ? 480 : 300;
+      final offset = (positions.first - 100)
+          .clamp(0, raw.length > size ? raw.length - size : 0);
+      final excerpt =
+          String.fromCharCodes(raw.substring(offset).runes.take(size));
+      parts.add('[Page ${c.pageNumber}] $excerpt');
+      citations.add(Citation(
+          pageNumber: c.pageNumber,
+          chunkIndex: c.chunkIndex,
+          text: excerpt,
+          relevanceScore: hit.score));
+    }
+    return parts.isEmpty
+        ? _buildResult(results)
+        : RetrievalResult(context: parts.join('\n'), citations: citations);
   }
 
   /// Get cached index or build a new one.
@@ -173,7 +251,8 @@ class RagService {
   }
 
   @visibleForTesting
-  RetrievalResult buildOverview(BM25Index index) {
+  RetrievalResult buildOverview(BM25Index index,
+      {int budget = maxContextTokens * 4}) {
     final chunks =
         index.chunks.values.where((c) => c.text.trim().isNotEmpty).toList()
           ..sort((a, b) {
@@ -182,13 +261,12 @@ class RagService {
           });
     if (chunks.isEmpty) return RetrievalResult.empty();
     final count = chunks.length < topKChunks ? chunks.length : topKChunks;
-    final perExcerpt = maxContextTokens * 4 ~/ count - 24;
+    final perExcerpt = budget ~/ count - 24;
     final excerpts = <String>[];
     final citations = <Citation>[];
     for (var i = 0; i < count; i++) {
-      final position = count == 1
-          ? 0
-          : (i * (chunks.length - 1) / (count - 1)).round();
+      final position =
+          count == 1 ? 0 : (i * (chunks.length - 1) / (count - 1)).round();
       final chunk = chunks[position];
       final text = chunk.text.length > perExcerpt
           ? chunk.text.substring(0, perExcerpt)

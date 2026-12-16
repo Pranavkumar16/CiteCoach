@@ -112,12 +112,6 @@ class ModelDownloader {
   /// Use the evaluated balanced package consistently on supported devices.
   Future<ModelVariant> selectedVariant() async => defaultVariant;
 
-  /// Embedding model URL (MiniLM-L6-v2 ONNX → TFLite, ~22MB).
-  /// TF-IDF fallback works without this, so it's optional.
-  static const String _embeddingModelUrl =
-      'https://huggingface.co/sentence-transformers/all-MiniLM-L6-v2/resolve/main/onnx/model.onnx';
-  static const int _embeddingModelSize = 22 * 1024 * 1024; // 22 MB
-
   late Dio _dio;
   StreamController<DownloadProgress>? _progressController;
   CancelToken? _cancelToken;
@@ -129,6 +123,7 @@ class ModelDownloader {
   int _currentSpeed = 0;
   static const int _maxRetries = 3;
 
+  final _ticks = Stopwatch()..start();
   bool get isDownloading => _status == DownloadStatus.downloading;
   bool get isPaused => _status == DownloadStatus.paused;
   bool get isCompleted => _status == DownloadStatus.completed;
@@ -225,10 +220,10 @@ class ModelDownloader {
     return _progressController!.stream;
   }
 
-  /// Sequential download: LLM model first, then embedding model.
+  /// Download the required file only. Document search uses local BM25.
   Future<void> _startDownloadSequence() async {
     try {
-      // Phase 1: Download LLM model (95% of progress)
+      // Phase 1: Download LLM model (99% of progress)
       final variant = await selectedVariant();
       final modelPath = await getModelPath();
       await _ensureDirectoryExists(modelPath);
@@ -237,35 +232,12 @@ class ModelDownloader {
         urls: variant.urls,
         savePath: modelPath,
         expectedSize: variant.sizeBytes,
-        progressWeight: 0.95,
+        progressWeight: 0.99,
         progressOffset: 0.0,
       );
 
       if (!success) return; // Error already reported
       if (_status != DownloadStatus.downloading) return; // Cancelled/paused
-
-      // Phase 2: Download embedding model (best-effort; TF-IDF fallback if fails)
-      final embPath = await _getEmbeddingModelPath();
-      try {
-        await _downloadFileWithRetry(
-          urls: [_embeddingModelUrl],
-          savePath: embPath,
-          expectedSize: _embeddingModelSize,
-          progressWeight: 0.05,
-          progressOffset: 0.95,
-        );
-      } catch (e) {
-        if (e is DioException && e.type == DioExceptionType.cancel) return;
-        debugPrint(
-            'ModelDownloader: Embedding download failed (will use TF-IDF fallback): $e');
-      }
-
-      // Don't fail the overall flow if only the optional embedding model failed.
-      // The LLM is what matters; RAG works with TF-IDF fallback.
-      if (_status == DownloadStatus.failed) {
-        _status = DownloadStatus.downloading;
-      }
-      if (_status != DownloadStatus.downloading) return;
 
       // All downloads complete
       _status = DownloadStatus.completed;
@@ -348,6 +320,9 @@ class ModelDownloader {
                 _lastSpeedCheckTime = now;
               }
 
+              if (_ticks.elapsedMilliseconds < 180 &&
+                  actualReceived != actualTotal) return;
+              _ticks.reset();
               _progressController?.add(DownloadProgress(
                 status: DownloadStatus.downloading,
                 progress: _progress.clamp(0.0, 1.0),
@@ -449,7 +424,7 @@ class ModelDownloader {
       status: DownloadStatus.paused,
       progress: _progress,
       downloadedBytes: _downloadedBytes,
-      totalBytes: modelSizeBytes + _embeddingModelSize,
+      totalBytes: modelSizeBytes,
     ));
     debugPrint('ModelDownloader: Paused at ${(_progress * 100).toInt()}%');
   }

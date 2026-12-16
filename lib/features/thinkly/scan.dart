@@ -125,7 +125,8 @@ class _ScanState extends ConsumerState<ScanScreen> {
                       borderRadius: BorderRadius.circular(28),
                       onTap: busy ? null : () => take(1),
                       child: SizedBox(
-                          height: 185,
+                          width: double.infinity,
+                          height: 166,
                           child: Column(
                               mainAxisAlignment: MainAxisAlignment.center,
                               children: [

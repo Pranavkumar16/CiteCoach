@@ -13,6 +13,7 @@ import '../../library/domain/document.dart';
 import '../../library/providers/library_provider.dart';
 import '../../voice/data/tts_service.dart';
 import '../domain/chat_message.dart';
+import '../data/llm_service.dart';
 import '../providers/chat_provider.dart';
 import 'widgets/citation_badge.dart';
 import 'widgets/document_dna_strip.dart';
@@ -42,8 +43,10 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
     super.initState();
     _scrollController.addListener(_onScroll);
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (mounted)
+      if (mounted) {
         ref.read(chatProvider.notifier).initialize(widget.documentId);
+        ref.read(llmServiceProvider).initialize();
+      }
     });
   }
 
@@ -57,8 +60,7 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
   void _onScroll() {
     if (!_scrollController.hasClients) return;
     // Show FAB when user has scrolled up >150px from the bottom.
-    final distanceFromBottom =
-        _scrollController.position.maxScrollExtent -
+    final distanceFromBottom = _scrollController.position.maxScrollExtent -
         _scrollController.position.pixels;
     final shouldShow = distanceFromBottom > 150;
     if (shouldShow != _showScrollToBottom) {
@@ -232,9 +234,8 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
       child: Scaffold(
         extendBodyBehindAppBar: true,
         appBar: _buildAppBar(context, document),
-        floatingActionButton: _showScrollToBottom
-            ? _buildScrollToBottomFab(theme)
-            : null,
+        floatingActionButton:
+            _showScrollToBottom ? _buildScrollToBottomFab(theme) : null,
         floatingActionButtonLocation: FloatingActionButtonLocation.endFloat,
         body: GlassBackdrop(
           child: SafeArea(
@@ -254,11 +255,12 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
                                   child: LoadingIndicator(useGradient: true),
                                 )
                               : chatState.messages.isEmpty
-                              ? EmptyChatView(
-                                  documentTitle: document?.title ?? 'Document',
-                                  onSampleQuestion: _handleSend,
-                                )
-                              : _buildMessageList(chatState, document),
+                                  ? EmptyChatView(
+                                      documentTitle:
+                                          document?.title ?? 'Document',
+                                      onSampleQuestion: _handleSend,
+                                    )
+                                  : _buildMessageList(chatState, document),
                         ),
                         if (chatState.isGenerating)
                           GenerationStatus(

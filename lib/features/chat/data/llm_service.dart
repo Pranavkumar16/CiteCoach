@@ -46,7 +46,7 @@ typedef StreamCallback = void Function(String token);
 /// in provided context with page-level citations.
 class LlmService {
   LlmService({Duration generationTimeout = const Duration(seconds: 120)})
-    : _generationTimeout = generationTimeout;
+      : _generationTimeout = generationTimeout;
 
   final Duration _generationTimeout;
 
@@ -61,6 +61,9 @@ class LlmService {
 
   String? _initializationError;
   bool _isModelLoaded = false;
+  String get startupMessage =>
+      _initializationError ??
+      "Offline AI could not start. Check setup and available memory.";
   bool get isModelLoaded => _isModelLoaded;
 
   StreamSubscription<dynamic>? _streamSubscription;
@@ -68,7 +71,15 @@ class LlmService {
   int _requestId = 0;
 
   /// Initialize the LLM model via platform channel.
-  Future<bool> initialize() async {
+  Future<bool>? _loading;
+  Future<bool> initialize() {
+    if (_isModelLoaded) return Future.value(true);
+    return _loading ??= _loadOnce().whenComplete(() {
+      _loading = null;
+    });
+  }
+
+  Future<bool> _loadOnce() async {
     if (_isModelLoaded) return true;
     debugPrint('LlmService: Initializing...');
 
@@ -137,15 +148,17 @@ class LlmService {
     return _run(prompt, retrievalResult.citations, onToken);
   }
 
-  Future<String> askOffline(String question) async {
-    final prompt = '<|im_start|>system\nYou are Thinkly. Answer briefly and accurately. Say when uncertain.<|im_end|>\n'
-        '<|im_start|>user\n${question.replaceAll("<|","")}\n/no_think<|im_end|>\n'
+  Future<String> askOffline(String question, {StreamCallback? onToken}) async {
+    final prompt =
+        '<|im_start|>system\nYou are Thinkly. Answer briefly and accurately. Say when uncertain.<|im_end|>\n'
+        '<|im_start|>user\n${question.replaceAll("<|", "")}\n/no_think<|im_end|>\n'
         '<|im_start|>assistant\n<think>\n\n</think>\n\n';
-    final result = await _run(prompt, const [], null);
+    final result = await _run(prompt, const [], onToken);
     return result.error ?? result.response;
   }
 
-  Future<GenerationResult> _run(String prompt, List<Citation> sources, StreamCallback? onToken) async {
+  Future<GenerationResult> _run(
+      String prompt, List<Citation> sources, StreamCallback? onToken) async {
     if (_pendingResponse != null) {
       return GenerationResult.error(
         'Another answer is still running. Please wait.',
@@ -301,10 +314,13 @@ class LlmService {
       'Cite every claim using [Page X]. If the excerpts do not answer the '
       'question, say "I could not find this information in the document."',
     );
-    final recentHistory = history.length > 2
-        ? history.sublist(history.length - 2)
-        : history;
-    if (recentHistory.isNotEmpty) {
+    final recentHistory =
+        history.length > 2 ? history.sublist(history.length - 2) : history;
+    final followUp = RegExp(
+            r'\b(it|its|that|they|them|their|those|these|he|she|his|her|also|more|another|else|above|previous|same)\b|^(and |why|how about|what about)',
+            caseSensitive: false)
+        .hasMatch(query.trim());
+    if (recentHistory.isNotEmpty && followUp) {
       buffer.writeln('Previous conversation (context only):');
       for (final msg in recentHistory) {
         final text = msg.content.length > 200
@@ -317,7 +333,9 @@ class LlmService {
     buffer.writeln(context);
     buffer.writeln('--- END EXCERPTS ---');
     buffer.writeln('Question: $query');
-    buffer.writeln('Give a short answer with [Page X] citations.');
+    if (RegExp(r'\b(veg|vegetarian)\b', caseSensitive: false).hasMatch(query))
+      buffer.writeln(
+          'Quote only explicit vegetarian labels. Never treat non-veg as veg.');
     buffer.writeln('/no_think');
     buffer.writeln('<|im_end|>');
     buffer.writeln('<|im_start|>assistant');

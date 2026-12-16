@@ -40,13 +40,14 @@ class SetupNotifier extends StateNotifier<SetupState> {
   void _initialize() {
     final savedState = _repository.loadSetupState();
     state = savedState;
-    debugPrint('SetupNotifier: Initialized with step ${savedState.currentStep}');
+    debugPrint(
+        'SetupNotifier: Initialized with step ${savedState.currentStep}');
   }
 
   /// Complete the splash screen and advance to privacy.
   void completeSplash() {
     if (state.currentStep != SetupStep.splash) return;
-    
+
     state = state.copyWith(currentStep: SetupStep.privacy);
     debugPrint('SetupNotifier: Advanced to privacy step');
   }
@@ -81,7 +82,7 @@ class SetupNotifier extends StateNotifier<SetupState> {
     await _downloadSubscription?.cancel();
     await _repository.saveModelVersion(ModelDownloader.modelVersion);
     final progressStream = _downloader.startDownload();
-    
+
     _downloadSubscription = progressStream.listen(
       _onDownloadProgress,
       onError: _onDownloadError,
@@ -92,13 +93,14 @@ class SetupNotifier extends StateNotifier<SetupState> {
   void _onDownloadProgress(DownloadProgress progress) async {
     switch (progress.status) {
       case DownloadStatus.downloading:
+        final previous = (state.downloadProgress * 20).floor();
         state = state.copyWith(
           downloadProgress: progress.progress,
           isDownloading: true,
           isPaused: false,
         );
         // Persist progress periodically (every 5%)
-        if ((progress.progress * 100).toInt() % 5 == 0) {
+        if ((progress.progress * 20).floor() > previous) {
           await _repository.saveDownloadProgress(progress.progress);
         }
         break;
@@ -122,7 +124,8 @@ class SetupNotifier extends StateNotifier<SetupState> {
           isModelDownloaded: true,
           isDownloading: false,
         );
-        debugPrint('SetupNotifier: Download completed, advanced to complete step');
+        debugPrint(
+            'SetupNotifier: Download completed, advanced to complete step');
         break;
 
       case DownloadStatus.failed:
@@ -131,7 +134,6 @@ class SetupNotifier extends StateNotifier<SetupState> {
           isDownloading: false,
         );
         break;
-
 
       case DownloadStatus.idle:
         state = state.copyWith(
@@ -154,7 +156,7 @@ class SetupNotifier extends StateNotifier<SetupState> {
   Future<void> removedOfflineData() async {
     await _repository.saveModelDownloaded(false);
     await _repository.saveDownloadProgress(0);
-    state=state.copyWith(isModelDownloaded:false,downloadProgress:0);
+    state = state.copyWith(isModelDownloaded: false, downloadProgress: 0);
   }
 
   /// Pause download.
@@ -199,7 +201,8 @@ class SetupNotifier extends StateNotifier<SetupState> {
       isDownloading: false,
       clearError: true,
     );
-    debugPrint('SetupNotifier: Download skipped, setup marked as done (limited functionality)');
+    debugPrint(
+        'SetupNotifier: Download skipped, setup marked as done (limited functionality)');
   }
 
   /// Complete setup and enter main app.
