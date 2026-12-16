@@ -7,9 +7,15 @@ void main() {
   testWidgets(
       'Meeting permission precedes listening and typed notes can be reviewed',
       (tester) async {
+    tester.view.physicalSize = const Size(414, 1120);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
     await tester.pumpWidget(const ProviderScope(
         child: MaterialApp(home: ListenPage(agent: 'Meeting assistant'))));
-    final button = find.widgetWithText(FilledButton, 'Start listening');
+    final button = find.ancestor(
+        of: find.text('Start listening'),
+        matching: find.byWidgetPredicate((w) => w is FilledButton));
     expect(tester.widget<FilledButton>(button).onPressed, isNull);
     await tester.tap(find.byType(Checkbox));
     await tester.pumpAndSettle();

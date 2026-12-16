@@ -15,6 +15,15 @@ jobs:
     steps:
       - name: Checkout code
         uses: actions/checkout@v4
+        with:
+          fetch-depth: 2
+
+      - name: Identify test-only updates
+        id: scope
+        run: |
+          if [[ "$GITHUB_EVENT_NAME" == "push" ]] && git diff --quiet "${{ github.event.before }}" HEAD -- . ':!test' ':!.github/workflows/build-android.yml' && ! git diff --quiet "${{ github.event.before }}" HEAD -- test; then
+            echo "tests_only=true" >> "$GITHUB_OUTPUT"
+          fi
 
       - name: Set up JDK 17
         uses: actions/setup-java@v4
@@ -33,9 +42,11 @@ jobs:
         run: flutter doctor -v
 
       - name: Prepare pinned Android inference source
+        if: steps.scope.outputs.tests_only != 'true'
         run: bash scripts/setup_llama.sh
 
       - name: Prepare offline English speech
+        if: steps.scope.outputs.tests_only != 'true'
         run: bash scripts/voice.sh
 
       - name: Get dependencies
@@ -47,6 +58,7 @@ jobs:
           /tmp/citecoach-utf8-test
 
       - name: Build and verify ARM64 APK
+        if: steps.scope.outputs.tests_only != 'true'
         run: |
           flutter build apk --release --target-platform android-arm64
           APK=build/app/outputs/flutter-apk/app-release.apk
@@ -60,6 +72,7 @@ jobs:
           sha256sum Thinkly-1.2-arm64.apk
 
       - name: Upload APK
+        if: steps.scope.outputs.tests_only != 'true'
         uses: actions/upload-artifact@v4
         with:
           name: thinkly-release-apk
