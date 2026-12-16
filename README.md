@@ -13,7 +13,7 @@ flutter build apk --debug --target-platform android-arm64
 flutter run
 ```
 
-The APK output is build/app/outputs/flutter-apk/app-debug.apk. The Dart package and Android application ID retain citecoach for compatibility with existing imports and native bindings. The bundled inference sources are from llama.cpp b7548. If a later Git checkout omits this ignored directory, run bash scripts/setup_llama.sh before building. Use source as the repository root for GitHub Actions. The iOS project is inherited and the Android native integration is the supported target for this handoff.
+The APK output is build/app/outputs/flutter-apk/app-debug.apk. Android uses com.thinkly.offline.assistant so Thinkly installs separately from CiteCoach. Dart imports and native bindings retain their original namespace. The bundled inference sources are from llama.cpp b7548. If a later Git checkout omits this ignored directory, run bash scripts/setup_llama.sh before building. Use source as the repository root for GitHub Actions. The iOS project is inherited and the Android native integration is the supported target for this handoff.
 
 ## Walkthrough
 

@@ -1,7 +1,7 @@
 name: citecoach
 description: "Thinkly - Offline Document Intelligence with Evidence-Based Answers"
 publish_to: 'none'
-version: 1.1.0+4
+version: 1.1.1+5
 
 environment:
   sdk: ^3.5.0
