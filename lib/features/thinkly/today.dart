@@ -121,9 +121,14 @@ class _Today extends State<Today> with WidgetsBindingObserver {
       message = n < 0
           ? 'Five active tasks reached. Upgrade or complete a task, then retry.'
           : n == 0
-          ? 'No new actions found. Try “Ravi will send the report by Friday.”'
+          ? 'No new actions found. Try “Sam will send the report by Friday.”'
           : 'Added $n to Today.';
       if (n > 0) notes.clear();
+      if (n < 0) {
+        await Plan.show(context,'All five task slots are in use. Finish one to free a slot, or keep every project active with Pro. Your notes are still here.');
+        if (!mounted) return;
+        if (Plan.pro) message='Tap Track action items to add the remaining tasks.';
+      }
       await load();
     } catch (_) {
       message = 'Could not add tasks. Try again.';
@@ -237,9 +242,21 @@ class _Today extends State<Today> with WidgetsBindingObserver {
               maxLines: 6,
               decoration: const InputDecoration(
                 border: OutlineInputBorder(),
-                hintText: 'Ravi will finish testing by Friday.',
+                hintText: 'Sam will finish testing by Friday.',
               ),
             ),
+            if (rows.isEmpty)
+              Align(alignment: Alignment.centerLeft,child: TextButton.icon(
+                icon: const Icon(Icons.article_outlined),
+                label: const Text('Try sample notes'),
+                onPressed: busy ? null : () {
+                  if (notes.text.trim().isEmpty) {
+                    notes.text = 'Alex will send the quote in two minutes. Sam will review the report tomorrow at 9 AM.';
+                  } else {
+                    setState(() => message='Clear your notes first to try the sample.');
+                  }
+                },
+              )),
             FilledButton.icon(
               onPressed: busy ? null : add,
               icon: const Icon(Icons.playlist_add_check),

@@ -21,7 +21,7 @@ void main() {
     await tester.pumpAndSettle();
     expect(tester.widget<FilledButton>(button).onPressed, isNotNull);
     await tester.enterText(
-        find.byType(TextField), 'Maya will send the quote by Friday');
+        find.byType(TextField), 'Alex will send the quote by Friday');
     await tester.pump();
     await tester.ensureVisible(find.text('Find tasks'));
     await tester.pumpAndSettle();

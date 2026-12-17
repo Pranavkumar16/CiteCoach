@@ -160,9 +160,15 @@ class Plan {
                 ),
                 const SizedBox(height: 12),
                 const Text(
-                  'Keep separate agents for work, study and home. Unlock all Spaces and unlimited documents, practice papers, agents, flows and tracked tasks. Get a heads-up the day before a deadline and see your next priority in the morning briefing. Both plans follow up daily.',
+                  'Both plans follow up daily. Pro adds these benefits',
                 ),
                 const SizedBox(height: 14),
+                for (final line in const [
+                  'Keep separate agents for work, study and home',
+                  'Track more than five tasks at once',
+                  'Get a day of advance notice and a priority in your morning briefing',
+                  'Unlock unlimited documents, papers and flows',
+                ]) Padding(padding: const EdgeInsets.only(bottom:8),child:Row(crossAxisAlignment:CrossAxisAlignment.start,children:[const Icon(Icons.check_circle_outline,size:19),const SizedBox(width:8),Expanded(child:Text(line))])),
                 if (preview) ...[
                   const Text(
                     'Preview only. No charge or subscription. Switch back anytime.',

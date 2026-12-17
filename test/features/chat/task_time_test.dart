@@ -5,7 +5,7 @@ void main() {
   final now = DateTime(2026, 12, 16, 15, 0);
   test('Meeting notes suggest separate actions with times', () {
     final tasks = TaskTime.suggestions(
-        'Remind me tomorrow at 9 AM to submit my project report. Schedule a meeting with Ravi at 3 PM on Friday.');
+        'Remind me tomorrow at 9 AM to submit my project report. Schedule a meeting with Sam at 3 PM on Friday.');
     expect(tasks.length, 2);
     expect(TaskTime.parse(tasks.first, now).at, DateTime(2026, 12, 17, 9));
     expect(TaskTime.parse(tasks.last, now).at, DateTime(2026, 12, 18, 15));
