@@ -3,7 +3,7 @@
 abstract final class AppStrings {
   // App Info
   static const String appName = 'Thinkly';
-  static const String appVersion = '1.4.1';
+  static const String appVersion = '1.5.0';
   static const String appTagline = 'Offline document intelligence';
   
   // Setup Flow - Privacy Screen

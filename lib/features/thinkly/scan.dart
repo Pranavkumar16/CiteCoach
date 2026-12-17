@@ -77,7 +77,7 @@ class _ScanState extends ConsumerState<ScanScreen> {
       if (text.isNotEmpty) {
         await Plan.count('documents');
         if (!mounted) return;
-        await autoTrack(context, text);
+        await autoTrack(context, text,source:'Documents');
         if (!mounted) return;
       }
       await Navigator.push(
@@ -469,7 +469,7 @@ class _ReviewState extends ConsumerState<ReviewScreen> {
     final text = edit.text.trim();
     if (text.isEmpty || busy) return;
     setState(() => busy = true);
-    await autoTrack(context, text);
+    await autoTrack(context, text,source:'Documents');
     if (!mounted) return;
     var output = '';
     try {

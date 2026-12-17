@@ -224,7 +224,7 @@ class ProcessingNotifier extends StateNotifier<ProcessingState> {
       // Mark document as ready
       await _documentRepository.markReady(documentId, extractionResult.pageCount);
 
-      try{await captureTasks(extractionResult.pages.values.join('\n'));}catch(_){debugPrint('Task capture unavailable');}
+      try{await captureTasks(extractionResult.pages.values.join('\n'),source:'Documents');}catch(_){debugPrint('Task capture unavailable');}
       // Complete
       if (mounted && !_isCancelled) state = ProcessingState.completed(
         documentId,

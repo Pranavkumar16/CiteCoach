@@ -128,7 +128,14 @@ private class Tasks(val ctx:Context){
         var added=0
         for(line in lines){
             val key=line["key"] as String
-            if(!keys.add(key)) continue
+            if(!keys.add(key)){
+                val prior=existing.firstOrNull{it.optString("key")==key}
+                if(prior!=null&&!prior.optBoolean("done")&&prior.optInt("agentId")==0&&line.containsKey("agentId")){
+                    prior.put("agentId",line["agentId"]).put("partner",line["partner"])
+                    update(prior)
+                }
+                continue
+            }
             if(!pro && count>=5) return -1
             val due=(line["due"] as Number).toLong()
             val now=System.currentTimeMillis()
@@ -182,6 +189,99 @@ private class Tasks(val ctx:Context){
         }
         briefing()
     }
+    private fun config(id:Int)=store.getString("agent$id",null)?.let{JSONObject(it)}
+    fun configs()=store.all.keys.filter{it.startsWith("agent")}.mapNotNull{store.getString(it,null)?.let{v->JSONObject(v)}}
+    private fun active(c:JSONObject)=c.optBoolean("enabled") && (store.getBoolean("pro",false)||store.getInt("keep",-1)==c.getInt("id"))
+    private fun writeAgent(c:JSONObject){
+        store.edit().putString("agent"+c.getInt("id"),c.toString()).apply()
+    }
+    fun tier(pro:Boolean,keep:Int){
+        store.edit().putBoolean("pro",pro).putInt("keep",keep).apply()
+        configs().forEach{plan(it)}
+    }
+    fun removeAgent(id:Int){
+        alarm.cancel(send(id,"report"))
+        nm.cancel("report",id)
+        store.edit().remove("agent$id").apply()
+        for(c in configs())if(c.optInt("partner")==id)writeAgent(c.put("partner",0))
+        for(t in all())if(t.optInt("agentId")==id||t.optInt("partner")==id){
+            if(t.optInt("agentId")==id)t.remove("agentId")
+            if(t.optInt("partner")==id)t.remove("partner")
+            update(t)
+        }
+    }
+    fun configure(c:JSONObject,pro:Boolean,keep:Int){
+        val id=c.getInt("id")
+        require(id>0 && (pro||id==keep))
+        val old=config(id)
+        if(old!=null && c.optBoolean("memory") && old.has("reports"))c.put("reports",old.getJSONArray("reports"))
+        store.edit().putBoolean("pro",pro).putInt("keep",keep).apply()
+        plan(c)
+    }
+    private fun plan(c:JSONObject){
+        val id=c.getInt("id")
+        val pi=send(id,"report")
+        alarm.cancel(pi)
+        val interval=c.optString("frequency")
+        var next=0L
+        if(active(c)&&c.optString("mode")!="Assistant" && interval in listOf("Daily","Weekly")){
+            val date=Calendar.getInstance()
+            date.set(Calendar.HOUR_OF_DAY,c.getInt("hour"))
+            date.set(Calendar.MINUTE,c.getInt("minute"))
+            date.set(Calendar.SECOND,0)
+            date.set(Calendar.MILLISECOND,0)
+            while(date.timeInMillis<=System.currentTimeMillis() || (interval=="Weekly" && date.get(Calendar.DAY_OF_WEEK)!=c.getInt("weekday")%7+1))date.add(Calendar.DATE,1)
+            next=date.timeInMillis
+            alarm.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP,next,pi)
+        }
+        writeAgent(c.put("next",next))
+    }
+    fun report(id:Int,manual:Boolean):String{
+        val c=config(id)?:return "Agent is unavailable"
+        if(!active(c))return "Agent is paused"
+        val now=System.currentTimeMillis()
+        if(!manual && (c.optLong("next")==0L||c.optLong("next")>now+1000L))return ""
+        val rows=all().filter{it.has("key")&&(it.optInt("agentId")==id||it.optInt("partner")==id)}
+        val open=rows.filter{!it.optBoolean("done")}.sortedBy{if(it.optLong("due")==0L)Long.MAX_VALUE else it.optLong("due")}
+        val late=open.count{it.optLong("due") in 1L until now}
+        val days=if(c.optString("frequency")=="Weekly")7 else 1
+        val closed=rows.count{it.optLong("completedAt")>=now-days*86400000L}
+        val headline="${open.size} open · $late overdue · $closed completed in ${days*24}h"
+        val body=buildString{
+            append(headline)
+            for(t in open.take(8)){
+                append("\n• ").append(t.getString("title"))
+                if(t.optLong("due")>0)append(" — ").append(DateFormat.getDateTimeInstance(DateFormat.SHORT,DateFormat.SHORT).format(java.util.Date(t.getLong("due"))))
+            }
+            if(open.size>8)append("\n+ ${open.size-8} more in Today")
+        }
+        if(c.optBoolean("memory")){
+            val history=c.optJSONArray("reports")?:org.json.JSONArray()
+            history.put(JSONObject().put("at",now).put("body",body))
+            while(history.length()>12)history.remove(0)
+            writeAgent(c.put("reports",history))
+        }
+        if(!manual){
+            plan(c)
+            if(allowed()){
+                val locked=privateMode(ctx)
+                val text=if(locked)"Unlock to view your update" else body
+                val b=if(Build.VERSION.SDK_INT>=26)Notification.Builder(ctx,CHANNEL)else Notification.Builder(ctx)
+                val tap=PendingIntent.getActivity(ctx,id,Intent(ctx,MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP),FLAGS)
+                b.setSmallIcon(R.drawable.notice).setContentTitle(if(locked)"Thinkly report" else c.getString("name")+" · "+c.getString("frequency"))
+                  .setContentText(if(locked)text else headline).setStyle(Notification.BigTextStyle().bigText(text))
+                  .setContentIntent(tap).setVisibility(Notification.VISIBILITY_PRIVATE).setAutoCancel(true)
+                try{nm.notify("report",id,b.build())}catch(_:SecurityException){}
+            }
+        }
+        return body
+    }
+    fun restoreReports(){
+        for(c in configs()){
+            if(active(c)&&c.optLong("next") in 1L..System.currentTimeMillis())report(c.getInt("id"),false)
+            else plan(c)
+        }
+    }
     fun restore(){
         briefing()
         for(t in all())if(!t.optBoolean("sent")){
@@ -193,7 +293,8 @@ class ReminderReceiver:BroadcastReceiver(){
     override fun onReceive(context:Context,intent:Intent){
         val tasks=Tasks(context)
         when(intent.action){
-            Intent.ACTION_BOOT_COMPLETED,Intent.ACTION_MY_PACKAGE_REPLACED -> tasks.restore()
+            Intent.ACTION_BOOT_COMPLETED,Intent.ACTION_MY_PACKAGE_REPLACED,Intent.ACTION_TIME_CHANGED,Intent.ACTION_TIMEZONE_CHANGED -> {tasks.restore();tasks.restoreReports()}
+            "report" -> tasks.report(intent.getIntExtra("id",0),false)
             else -> tasks.act(intent.getIntExtra("id",0),intent.action?:"")
         }
     }
@@ -231,17 +332,21 @@ class ReminderBridge(private val host:Activity,messenger:BinaryMessenger){
                     val intent=if(Build.VERSION.SDK_INT>=26)Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(Settings.EXTRA_APP_PACKAGE,host.packageName) else Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS,Uri.parse("package:"+host.packageName))
                     host.startActivity(intent);result.success(null)
                 }
-                "verify" -> {
-                    fun decode(s:String)=android.util.Base64.decode(s,android.util.Base64.DEFAULT)
-                    val data=call.argument<String>("data")!!
-                    val order=JSONObject(data)
-                    val publicKey=java.security.KeyFactory.getInstance("RSA").generatePublic(java.security.spec.X509EncodedKeySpec(decode(call.argument<String>("public")!!)))
-                    val verifier=java.security.Signature.getInstance("SHA1withRSA")
-                    verifier.initVerify(publicKey)
-                    verifier.update(data.toByteArray(Charsets.UTF_8))
-                    result.success(verifier.verify(decode(call.argument<String>("signature")!!)) &&
-                       order.getString("packageName")==host.packageName && order.getString("productId")=="thinkly_pro_lifetime" &&
-                       order.getInt("purchaseState")==0 && order.getString("purchaseToken").isNotBlank())
+                "configs" -> result.success(tasks.configs().map{it.toString()})
+                "configure" -> {
+                    tasks.configure(JSONObject(call.argument<String>("json")!!),call.argument<Boolean>("pro")==true,call.argument<Int>("keep")?:0)
+                    result.success(true)
+                }
+                "removeAgent" -> {tasks.removeAgent(id); result.success(true)}
+                "report" -> result.success(tasks.report(id,true))
+                "calendar" -> {
+                    val at=call.argument<Number>("at")!!.toLong()
+                    val edit=Intent(Intent.ACTION_INSERT,android.provider.CalendarContract.Events.CONTENT_URI)
+                       .putExtra(android.provider.CalendarContract.Events.TITLE,call.argument<String>("title"))
+                       .putExtra(android.provider.CalendarContract.EXTRA_EVENT_BEGIN_TIME,at)
+                       .putExtra(android.provider.CalendarContract.EXTRA_EVENT_END_TIME,at+1800000L)
+                    host.startActivity(edit)
+                    result.success(true)
                 }
                 "track" -> {
                     val count=tasks.track(call.argument<List<Map<String,Any>>>("lines")!!,call.argument<Boolean>("pro")==true)
@@ -249,6 +354,7 @@ class ReminderBridge(private val host:Activity,messenger:BinaryMessenger){
                     result.success(count)
                 }
                 "tier" -> {
+                    tasks.tier(call.argument<Boolean>("pro")==true,call.argument<Int>("keep")?:0)
                     for(item in tasks.all().filter{it.has("key") && !it.optBoolean("done")}){
                         tasks.setTier(item,call.argument<Boolean>("pro")==true)
                     }

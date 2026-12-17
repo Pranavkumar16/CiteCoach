@@ -1,3 +1,4 @@
+import 'automation.dart';
 import 'insights.dart';
 import 'dart:convert';
 import 'package:flutter/material.dart';
@@ -10,54 +11,17 @@ Future<void> today(BuildContext c) async {
   await Navigator.push(c, MaterialPageRoute(builder: (_) => const Today()));
 }
 
-Future<int> captureTasks(String notes) async {
-  final lines = commitments(notes, DateTime.now());
-  if (lines.isEmpty) return 0;
-  final count =
-      await bridge14.invokeMethod<int>('track', {
-        'lines': lines,
-        'pro': Plan.pro,
-      }) ??
-      0;
-  if (count != 0 && !Plan.prefs.containsKey('askedTasks')) {
-    await Plan.prefs.setBool('askedTasks', true);
-    await bridge14.invokeMethod('permission');
-  }
-  return count;
-}
+Future<int> captureTasks(String notes,{String source='Notes',int? selected})=>dispatchNotes(notes,source,selected:selected);
 
-Future<void> autoTrack(BuildContext c, String notes) async {
+Future<void> autoTrack(BuildContext c, String notes,{String source='Meetings',int? selected}) async {
   try {
-    final n = await captureTasks(notes);
+    final n = await captureTasks(notes,source:source,selected:selected);
     if (!c.mounted || n == 0) return;
     ScaffoldMessenger.of(c)
       ..hideCurrentSnackBar()
-      ..showSnackBar(
-        SnackBar(
-          content: Text(
-            n < 0
-                ? 'Five active tasks reached. Some tasks were skipped.'
-                : '$n new tasks in Today',
-          ),
-          action: SnackBarAction(
-            label: n < 0 ? 'Pro' : 'View',
-            onPressed: () {
-              if (c.mounted) {
-                if (n < 0) {
-                  Plan.show(c);
-                } else {
-                  today(c);
-                }
-              }
-            },
-          ),
-        ),
-      );
+      ..showSnackBar(SnackBar(content:Text(n==-2?'Review suggestions in Today':n<0?'Free slots full. Review remaining tasks in Today.':'$n new tasks in Today'),action:SnackBarAction(label:'View',onPressed:(){if(c.mounted)today(c);})));
   } catch (_) {
-    if (c.mounted)
-      ScaffoldMessenger.of(c).showSnackBar(
-        const SnackBar(content: Text('Check Today to verify your tasks.')),
-      );
+    if(c.mounted)ScaffoldMessenger.of(c).showSnackBar(const SnackBar(content:Text('Check Today to verify your tasks.')));
   }
 }
 
@@ -69,6 +33,7 @@ class Today extends StatefulWidget {
 
 class _Today extends State<Today> with WidgetsBindingObserver {
   final notes = TextEditingController();
+  List<Entry> queue=[];
   List<Map<String, dynamic>> rows = [];
   bool enabled = true, busy = false;
   String message = '';
@@ -96,6 +61,8 @@ class _Today extends State<Today> with WidgetsBindingObserver {
       final data = await bridge14.invokeMapMethod<String, dynamic>('list');
       if (!mounted || data == null) return;
       setState(() {
+        final current=(data['items'] as List).map((e)=>jsonDecode(e as String) as Entry).where((e)=>e['done']!=true).map((e)=>e['id']).toSet();
+        queue=reviews().where((r)=>(r['task']==null||current.contains(r['task']))&&(r['by']==0||Plan.pro||Plan.prefs.getInt('keep_agent')==r['by'])).toList();
         enabled = data['enabled'] == true;
         rows = (data['items'] as List)
             .map((s) => jsonDecode(s as String) as Map<String, dynamic>)
@@ -119,13 +86,13 @@ class _Today extends State<Today> with WidgetsBindingObserver {
     try {
       final n = await captureTasks(notes.text);
       if (!mounted) return;
-      message = n < 0
+      message = n == -2 ? 'Check the suggestions above.' : n < 0
           ? 'Five active tasks reached. Upgrade or complete a task, then retry.'
           : n == 0
           ? 'No new actions found. Try “Sam will send the report by Friday.”'
           : 'Added $n to Today.';
       if (n > 0) notes.clear();
-      if (n < 0) {
+      if (n == -1) {
         await Plan.show(context,'All five task slots are in use. Finish one to free a slot, or keep every project active with Pro. Your notes are still here.');
         if (!mounted) return;
         if (Plan.pro) message='Tap Track action items to add the remaining tasks.';
@@ -221,6 +188,7 @@ class _Today extends State<Today> with WidgetsBindingObserver {
                 ),
               ),
             ),
+            ReviewQueue(queue,load),
             if (!enabled)
               TextButton.icon(
                 onPressed: () => bridge14.invokeMethod('settings'),
@@ -309,6 +277,7 @@ class _Today extends State<Today> with WidgetsBindingObserver {
                             Text('Next alert ${stamp(row["at"] as int)}'),
                           Wrap(
                             children: [
+                              if(row['done']!=true&&row['due']!=0) IconButton(tooltip:'Add to calendar',onPressed:()=>calendarDraft(context,row),icon:const Icon(Icons.event_available)),
                               for (final op in [
                                 if (row['done'] != true) ...['done', 'snooze'],
                                 'delete',

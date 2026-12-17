@@ -75,7 +75,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
           ListTile(
               leading: const Icon(Icons.play_circle_outline),
               title: const Text('Watch introduction'),
-              subtitle: const Text('Meet Thinkly and your agents · 43 sec'),
+              subtitle: const Text('Meet Thinkly and your agents · 50 sec'),
               trailing: const Icon(Icons.chevron_right),
               onTap: () => Navigator.push(
                   context,

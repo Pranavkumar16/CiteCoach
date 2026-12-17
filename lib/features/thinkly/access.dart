@@ -89,9 +89,10 @@ class _ShareReview extends ConsumerState<ShareReview>{
  FilledButton.icon(icon:const Icon(Icons.task_alt),label:const Text('Track action items'),onPressed:busy||notes.text.trim().isEmpty?null:()async{
  setState(()=>busy=true);
  try{
- final n=await captureTasks(notes.text);
+ final n=await captureTasks(notes.text,source:'Shares');
  if(!mounted)return;
- if(n<0){await Plan.show(context,'Your five slots are full. Complete a task or unlock more with Pro.');}
+ if(n==-2){status='Review suggestions in Today.';await today(context);}
+ else if(n<0){await Plan.show(context,'Your five slots are full. Complete a task or unlock more with Pro.');}
  else if(n==0){status='No new tasks found. Check for a clear action or a duplicate.';}
  else{status='Added $n to Today.';await today(context);}
  }catch(_){status='Could not add tasks. Check Today.';}finally{if(mounted)setState(()=>busy=false);}

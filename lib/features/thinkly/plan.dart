@@ -3,15 +3,11 @@ import '../../core/database/database_provider.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:shared_preferences/shared_preferences.dart';
-import 'package:in_app_purchase/in_app_purchase.dart';
-import 'package:in_app_purchase_android/in_app_purchase_android.dart';
 
 const bridge14 = MethodChannel('thinkly/reminders');
 
 class Plan {
-  static const preview = bool.fromEnvironment('PRO_PREVIEW');
-  static const sku = 'thinkly_pro_lifetime';
-  static const key = String.fromEnvironment('PLAY_PUBLIC_KEY');
+  static const preview = true;
   static late SharedPreferences prefs;
   static final status = ValueNotifier('');
   static bool get pro =>
@@ -54,7 +50,7 @@ class Plan {
   static Future<void> grant(bool enabled) async {
     await prefs.setBool(preview ? 'previewAccess' : 'playAccess', enabled);
     try {
-      await bridge14.invokeMethod('tier', {'pro': enabled});
+      await bridge14.invokeMethod('tier', {'pro': enabled,'keep':prefs.getInt('keep_agent')??0});
     } catch (_) {}
     status.value = enabled
         ? 'Pro is active on this phone.'
@@ -63,68 +59,7 @@ class Plan {
 
   static void init(SharedPreferences p) {
     prefs = p;
-    if (preview || key.isEmpty) return;
-    InAppPurchase.instance.purchaseStream.listen(
-      (batch) async {
-        for (final item in batch) {
-          if (item.productID != sku) continue;
-          if (item.status == PurchaseStatus.pending) {
-            status.value = 'Payment pending';
-            continue;
-          }
-          if (item.status != PurchaseStatus.purchased &&
-              item.status != PurchaseStatus.restored) {
-            status.value = 'Purchase cancelled or unavailable.';
-            continue;
-          }
-          try {
-            if (item is! GooglePlayPurchaseDetails) continue;
-            final purchase = item.billingClientPurchase;
-            final valid = await bridge14.invokeMethod<bool>('verify', {
-              'data': purchase.originalJson,
-              'signature': purchase.signature,
-              'public': key,
-            });
-            if (valid != true) {
-              status.value = 'Could not verify this purchase.';
-              continue;
-            }
-            await grant(true);
-            if (item.pendingCompletePurchase)
-              await InAppPurchase.instance.completePurchase(item);
-          } catch (_) {
-            status.value = 'Please try Restore purchases again.';
-          }
-        }
-      },
-      onError: (Object e) {
-        status.value = 'Google Play unavailable.';
-      },
-    );
   }
-
-  static Future<void> checkout(bool restore) async {
-    if (preview || key.isEmpty) return;
-    try {
-      final shop = InAppPurchase.instance;
-      if (!await shop.isAvailable()) throw StateError('offline');
-      if (restore) {
-        status.value = 'Checking previous purchases…';
-        await shop.restorePurchases();
-        if (!pro) status.value = 'No verified purchase yet.';
-        return;
-      }
-      final result = await shop.queryProductDetails({sku});
-      final product = result.productDetails.single;
-      status.value = 'Confirm ${product.price} in Google Play.';
-      await shop.buyNonConsumable(
-        purchaseParam: PurchaseParam(productDetails: product),
-      );
-    } catch (_) {
-      status.value = 'Connect to Google Play and try again.';
-    }
-  }
-
   static Future<void> show(BuildContext c, [String reason = '']) async {
     await showModalBottomSheet<void>(
       context: c,
@@ -206,18 +141,6 @@ class Plan {
                       if (ctx.mounted) Navigator.pop(ctx);
                     },
                     child: Text(pro ? 'Return to Free' : 'Try Pro for free'),
-                  ),
-                ] else if (key.isEmpty)
-                  const Text('Purchases are not enabled in this build.')
-                else ...[
-                  if (!pro)
-                    FilledButton(
-                      onPressed: () => checkout(false),
-                      child: const Text('See price on Google Play'),
-                    ),
-                  TextButton(
-                    onPressed: () => checkout(true),
-                    child: const Text('Restore purchases'),
                   ),
                 ],
                 Text(message),

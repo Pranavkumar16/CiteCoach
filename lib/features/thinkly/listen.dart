@@ -56,15 +56,16 @@ class _Speak extends ConsumerState<Speak> {
   );
 }
 
-Future<String?> dictate(BuildContext context, {String? agent,String? agentName}) =>
+Future<String?> dictate(BuildContext context, {String? agent,String? agentName,int? agentId}) =>
     Navigator.push<String>(
       context,
-      MaterialPageRoute(builder: (_) => ListenPage(agent: agent,agentName:agentName)),
+      MaterialPageRoute(builder: (_) => ListenPage(agent: agent,agentName:agentName,agentId:agentId)),
     );
 
 class ListenPage extends ConsumerStatefulWidget {
   final String? agent,agentName;
-  const ListenPage({super.key, this.agent,this.agentName});
+  final int? agentId;
+  const ListenPage({super.key, this.agent,this.agentName,this.agentId});
   @override
   ConsumerState<ListenPage> createState() => _Listen();
 }
@@ -118,7 +119,7 @@ class _Listen extends ConsumerState<ListenPage> {
             timer?.cancel();
             if(meeting&&notes.text.trim().isNotEmpty){
               output=minutesFor(notes.text,DateTime.now());
-              autoTrack(context,notes.text);
+              autoTrack(context,notes.text,selected:widget.agentId);
               logAgent(widget.agentName??'Meeting assistant','Prepared minutes from transcript');
             }
             if (!status.startsWith('Microphone'))
@@ -195,7 +196,7 @@ class _Listen extends ConsumerState<ListenPage> {
       output = '';
     });
     try {
-      await autoTrack(context, text);
+      await autoTrack(context,text,selected:widget.agentId);
       if (!mounted) return;
       final chunk = text.characters.take(2400).toString();
       final result = await ref
@@ -310,7 +311,7 @@ class _Listen extends ConsumerState<ListenPage> {
                   onPressed: analysing
                       ? null
                       : () => setState(() {
-                          autoTrack(context, notes.text);
+                          autoTrack(context,notes.text,selected:widget.agentId);
                           output = extractActions(notes.text);
                           if (output.isEmpty)
                             output = 'No clear action items found.';
@@ -319,7 +320,7 @@ class _Listen extends ConsumerState<ListenPage> {
                 ),
                 TextButton.icon(icon:const Icon(Icons.assignment_outlined),label:const Text('Prepare minutes and track tasks'),onPressed:analysing?null:(){
                   setState(()=>output=minutesFor(notes.text,DateTime.now()));
-                  autoTrack(context,notes.text);
+                  autoTrack(context,notes.text,selected:widget.agentId);
                   logAgent(widget.agentName??'Meeting assistant','Prepared minutes from notes');
                 }),
                 if (analysing) const LinearProgressIndicator(),

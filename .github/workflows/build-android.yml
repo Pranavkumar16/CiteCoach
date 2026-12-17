@@ -66,27 +66,17 @@ jobs:
           "$SIGNER" verify --verbose "$APK"
           AAPT="$(dirname "$SIGNER")/aapt"
           "$AAPT" dump badging "$APK" > /tmp/thinkly-manifest.txt
-          grep -F "package: name='com.thinkly.offline.beta'" /tmp/thinkly-manifest.txt
+          grep -F "package: name='com.thinkly.offline.agents'" /tmp/thinkly-manifest.txt
           grep -F "launchable-activity: name='com.citecoach.citecoach.MainActivity'" /tmp/thinkly-manifest.txt
-          cp "$APK" Thinkly-1.4.1-arm64.apk
-          sha256sum Thinkly-1.4.1-arm64.apk
-          cp "$(dirname "$SIGNER")/lib/apksigner.jar" /tmp/apksigner.jar
-          sha256sum /tmp/apksigner.jar
-
-      - name: Stage signing tool for private beta signing
-        if: steps.scope.outputs.tests_only != 'true'
-        uses: actions/upload-artifact@v4
-        with:
-          name: signing-tool
-          path: /tmp/apksigner.jar
-          retention-days: 1
+          cp "$APK" Thinkly-1.5.0-arm64.apk
+          sha256sum Thinkly-1.5.0-arm64.apk
 
       - name: Upload APK
         if: steps.scope.outputs.tests_only != 'true'
         uses: actions/upload-artifact@v4
         with:
           name: thinkly-release-apk
-          path: Thinkly-1.4.1-arm64.apk
+          path: Thinkly-1.5.0-arm64.apk
           retention-days: 30
 
       - name: Run tests
