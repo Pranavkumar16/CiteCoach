@@ -25,6 +25,9 @@ jobs:
             echo "tests_only=true" >> "$GITHUB_OUTPUT"
           fi
 
+      - name: Verify compact package metadata
+        run: python3 test/compact_check.py
+
       - name: Set up JDK 17
         uses: actions/setup-java@v4
         with:
