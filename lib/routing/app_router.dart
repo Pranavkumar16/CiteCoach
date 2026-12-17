@@ -1,3 +1,4 @@
+import '../features/thinkly/access.dart';
 import 'package:citecoach/core/widgets/liquid_glass.dart';
 import '../core/database/database_provider.dart';
 import '../features/thinkly/scan.dart';
@@ -72,6 +73,7 @@ final appRouterProvider = Provider<GoRouter>((ref) {
 /// Creates the app router with all routes and guards.
 GoRouter createRouter(Ref ref) {
   return GoRouter(
+    navigatorKey: rootNav,
     initialLocation: AppRoutes.splash,
     debugLogDiagnostics: false,
     redirect: (context, state) {

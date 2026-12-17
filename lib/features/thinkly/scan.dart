@@ -431,12 +431,14 @@ class ReviewScreen extends ConsumerStatefulWidget {
   final int action;
   final String? original;
   final bool photo;
+  final bool alreadyCounted;
   const ReviewScreen({
     super.key,
     required this.text,
     required this.action,
     this.original,
     this.photo = false,
+    this.alreadyCounted=false,
   });
   @override
   ConsumerState<ReviewScreen> createState() => _ReviewState();
@@ -499,7 +501,7 @@ class _ReviewState extends ConsumerState<ReviewScreen> {
   Future<void> save(bool original) async {
     if (busy || (!original && edit.text.trim().isEmpty)) return;
     setState(() => busy = true);
-    final charge = widget.original == null || widget.text.trim().isEmpty;
+    final charge = !widget.alreadyCounted && (widget.original == null || widget.text.trim().isEmpty);
     if (charge && (!await Plan.allow(context, 'documents', 5) || !mounted)) {
       if (mounted) setState(() => busy = false);
       return;

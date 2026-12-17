@@ -58,11 +58,13 @@ private class Tasks(val ctx:Context){
         val tracked=t.has("key")
         if(t.optBoolean("done") && op!="delete")return
         if(op=="fire"){
-            if(t.getLong("at")>System.currentTimeMillis()+1500L || t.optBoolean("sent"))return
+            if(t.optBoolean("sent"))return
+            if(t.getLong("at")>System.currentTimeMillis()){schedule(t);return}
             if(allowed()){
-                val detail=PendingIntent.getActivity(ctx,id,Intent(ctx,ReminderDetail::class.java).putExtra("id",id),FLAGS)
+                val locked=privateMode(ctx)
+                val detail=if(locked)PendingIntent.getActivity(ctx,id,Intent(ctx,MainActivity::class.java),FLAGS) else PendingIntent.getActivity(ctx,id,Intent(ctx,ReminderDetail::class.java).putExtra("id",id),FLAGS)
                 val b=if(Build.VERSION.SDK_INT>=26) Notification.Builder(ctx,CHANNEL) else Notification.Builder(ctx).setPriority(Notification.PRIORITY_HIGH).setDefaults(Notification.DEFAULT_ALL)
-                val title=t.getString("title")
+                val title=if(locked)"Unlock Thinkly to view your task" else t.getString("title")
                 val due=t.optLong("due")
                 val heading=when {
                     !tracked -> "Thinkly reminder"
@@ -74,10 +76,10 @@ private class Tasks(val ctx:Context){
                 b.setContentTitle(heading).setContentText(title).setStyle(Notification.BigTextStyle().bigText(title))
                   .setSmallIcon(R.drawable.notice).setContentIntent(detail).setCategory(Notification.CATEGORY_REMINDER)
                   .setVisibility(Notification.VISIBILITY_PRIVATE).setAutoCancel(true)
-                  .addAction(R.drawable.notice,"Mark done",send(id,"done"))
+                if(!locked)b.addAction(R.drawable.notice,"Mark done",send(id,"done"))
                   .addAction(R.drawable.notice,"Snooze 10 min",send(id,"snooze"))
                   .addAction(R.drawable.notice,"View details",detail)
-                try{nm.notify(id,b.build())}catch(_:SecurityException){return}
+                try{nm.notify(id,b.build());ctx.getSharedPreferences("access",0).edit().putLong("posted",System.currentTimeMillis()).apply()}catch(_:SecurityException){return}
                 t.put("sent",true).put("last",t.getLong("at"))
                 update(t)
             }
@@ -93,7 +95,7 @@ private class Tasks(val ctx:Context){
         }
         nm.cancel(id)
         if(tracked && op=="done"){
-            t.put("done",true).put("sent",true)
+            t.put("completedAt",System.currentTimeMillis()).put("done",true).put("sent",true)
             update(t)
             alarm.cancel(send(id,"fire"))
             briefing()
@@ -136,7 +138,7 @@ private class Tasks(val ctx:Context){
                 pro && due-now>86460000L -> due-86400000L
                 else -> maxOf(now+5000L,due)
             }
-            val item=JSONObject(line).put("id",id).put("at",at).put("daily",false)
+            val item=JSONObject(line).put("createdAt",now).put("id",id).put("at",at).put("daily",false)
               .put("sent",false).put("pro",pro)
             check(store.edit().putInt("next",id+1).putString("task$id",item.toString()).commit())
             schedule(item)
@@ -156,13 +158,21 @@ private class Tasks(val ctx:Context){
         if(items.isEmpty()){alarm.cancel(pi);nm.cancel(0);return}
         alarm.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP,next.timeInMillis,pi)
     }
+    fun ping():Boolean{
+        if(!allowed())return false
+        val b=if(Build.VERSION.SDK_INT>=26) Notification.Builder(ctx,CHANNEL) else Notification.Builder(ctx).setPriority(Notification.PRIORITY_HIGH).setDefaults(Notification.DEFAULT_ALL)
+        b.setContentTitle("Thinkly notification check").setContentText("This is a test alert.").setSmallIcon(R.drawable.notice).setAutoCancel(true)
+        nm.notify(-10,b.build())
+        ctx.getSharedPreferences("access",0).edit().putLong("posted",System.currentTimeMillis()).apply()
+        return true
+    }
     private fun digest(){
         val items=all().filter{it.has("key") && !it.optBoolean("done")}
         if(items.isNotEmpty() && allowed()){
             val now=System.currentTimeMillis()
             val late=items.count{it.getLong("due") in 1L until now}
             val first=items.minByOrNull{ if(it.getLong("due")==0L) Long.MAX_VALUE else it.getLong("due") }!!
-            val msg="${items.size} pending · $late overdue"+if(first.optBoolean("pro"))" · "+first.getString("title") else ""
+            val msg=if(privateMode(ctx))"Unlock Thinkly to read your briefing" else "${items.size} pending · $late overdue"+if(first.optBoolean("pro"))" · "+first.getString("title") else ""
             val open=PendingIntent.getActivity(ctx,0,Intent(ctx,MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP),FLAGS)
             val b=if(Build.VERSION.SDK_INT>=26) Notification.Builder(ctx,CHANNEL) else Notification.Builder(ctx)
             b.setSmallIcon(R.drawable.notice).setContentTitle("Thinkly Today").setContentText(msg)
@@ -191,6 +201,7 @@ class ReminderReceiver:BroadcastReceiver(){
 class ReminderDetail:Activity(){
     override fun onCreate(savedInstanceState:Bundle?){
         super.onCreate(savedInstanceState)
+        if(privateMode(this)){finish();return}
         val id=intent.getIntExtra("id",0)
         val tasks=Tasks(this)
         val row=tasks.read(id)
@@ -211,6 +222,7 @@ class ReminderBridge(private val host:Activity,messenger:BinaryMessenger){
           try{
             val id=call.argument<Int>("id")?:0
             when(call.method){
+                "ping" -> result.success(tasks.ping())
                 "permission" -> if(Build.VERSION.SDK_INT>=33 && host.checkSelfPermission("android.permission.POST_NOTIFICATIONS")!=PackageManager.PERMISSION_GRANTED && permission==null){
                     permission=result
                     host.requestPermissions(arrayOf("android.permission.POST_NOTIFICATIONS"),7734)
@@ -247,7 +259,7 @@ class ReminderBridge(private val host:Activity,messenger:BinaryMessenger){
                     result.success(tasks.save(call.argument<String>("title")!!,call.argument<Number>("at")!!.toLong(),call.argument<Boolean>("daily")==true,id))
                 }
                 "list" -> {
-                    if(tasks.allowed())tasks.restore()
+                    if(tasks.allowed() && tasks.all().any{!it.optBoolean("sent") && it.getLong("at")<=System.currentTimeMillis()})tasks.restore()
                     result.success(mapOf("enabled" to tasks.allowed(),"items" to tasks.all().map{it.toString()}))
                 }
                 "delete","done","snooze" -> { tasks.act(id,call.method);result.success(true) }

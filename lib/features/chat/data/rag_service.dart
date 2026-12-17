@@ -73,14 +73,14 @@ class RagService {
   Future<QuickAnswer?> lookup(int documentId, String question) async {
     final db = _db;
     if (db == null ||
-        (!QuickAnswer.topic(question) && !QuickAnswer.vegetarian(question)))
+        (!QuickAnswer.topic(question) && !QuickAnswer.vegetarian(question) && QuickAnswer.field(question)==null))
       return null;
     try {
       final rows = await db.rawQuery(
-          'SELECT page_number, substr(page_text,1,5500) AS body FROM document_pages WHERE document_id=? ORDER BY page_number LIMIT 12',
+          'SELECT page_number, substr(page_text,1,5501) AS body FROM document_pages WHERE document_id=? ORDER BY page_number LIMIT 12',
           [documentId]);
       return QuickAnswer.find(question,
-          {for (final r in rows) r['page_number'] as int: r['body'] as String});
+          {for (final r in rows) r['page_number'] as int: ((r['body'] as String).length <= 5500 ? r['body'] as String : (r['body'] as String).replaceFirst(RegExp(r'[^\n]*$'),'') )});
     } catch (_) {
       return null;
     }

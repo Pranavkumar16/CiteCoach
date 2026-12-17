@@ -1,3 +1,4 @@
+import 'access.dart';
 import 'dart:convert';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -267,6 +268,7 @@ class _Page extends State<ReminderPage> with WidgetsBindingObserver {
             physics: const AlwaysScrollableScrollPhysics(),
             padding: const EdgeInsets.all(18),
             children: [
+              ListTile(leading:const Icon(Icons.notifications_active_outlined),title:const Text("Check notifications"),subtitle:const Text("Permissions, battery and instant test"),onTap:()=>deviceSettings(context)),
               if (candidates.isNotEmpty) ...[
                 Text('Suggested tasks', style: theme.textTheme.titleLarge),
                 const Text(

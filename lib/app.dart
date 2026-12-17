@@ -1,3 +1,4 @@
+import 'features/thinkly/access.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -63,7 +64,7 @@ class CiteCoachApp extends ConsumerWidget {
             disableAnimations:
                 prefs.reduceMotion || MediaQuery.of(context).disableAnimations,
           ),
-          child: child ?? const SizedBox.shrink(),
+          child: ShareListener(router:router,child:child ?? const SizedBox.shrink()),
         );
       },
     );

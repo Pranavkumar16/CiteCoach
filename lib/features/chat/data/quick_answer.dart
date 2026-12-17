@@ -24,7 +24,29 @@ class QuickAnswer {
   static final foods = RegExp(
       r'\b(?:soups?|noodles?|biryani|rice|pizza|pastas?|salads?|burgers?|desserts?|starters?|drinks?|curr(?:y|ies)|sandwiches|dosa|paneer|dumplings?|wraps?|appetizers?|sides|breads?|thali|kebabs?)\b',
       caseSensitive: false);
+  static String? field(String q){
+    final name=normalize(q).replaceFirst(RegExp(r'^(?:what is |what s |show |find |when is )?(?:the )?'),'');
+    return const {'due date','invoice number','invoice date','total amount','amount due','deadline','reference number','expiry date','order number','start date','end date'}.contains(name)?name:null;
+  }
   static QuickAnswer? find(String query, Map<int, String> pages) {
+    final labelName=field(query);
+    if(labelName!=null){
+      final lines=<String>[];
+      final evidence=<int,String>{};
+      final match=RegExp('^'+RegExp.escape(labelName)+r'\s*[:#–-]\s*\S',caseSensitive:false);
+      for(final page in pages.entries){
+        for(final raw in page.value.split(RegExp(r'[\r\n]+'))){
+          final line=raw.trim();
+          if(line.length>150||!match.hasMatch(line))continue;
+          evidence[page.key]=line;
+          lines.add('$line [Page ${page.key}]');
+          if(lines.length>=6)break;
+        }
+        if(lines.length>=6)break;
+      }
+      if(lines.isNotEmpty)return QuickAnswer('Matching document lines\n\n${lines.join("\n")}',evidence);
+      return null;
+    }
     final veg = vegetarian(query);
     if (!veg && !topic(query)) return null;
     final groups = <String, int>{};

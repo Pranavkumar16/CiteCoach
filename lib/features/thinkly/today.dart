@@ -1,3 +1,4 @@
+import 'insights.dart';
 import 'dart:convert';
 import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
@@ -227,6 +228,8 @@ class _Today extends State<Today> with WidgetsBindingObserver {
                 label: const Text('Enable alerts in notification settings'),
               ),
             const SizedBox(height: 18),
+            Card(child:ListTile(leading:const Icon(Icons.insights_outlined),title:const Text('Last 7 days'),subtitle:Text(weekText(rows,now)),trailing:const Icon(Icons.history),onTap:()=>history(context))),
+            const SizedBox(height:12),
             Text(
               'Meeting notes',
               style: Theme.of(context).textTheme.titleMedium,

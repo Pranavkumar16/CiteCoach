@@ -51,3 +51,10 @@ Use the bell in Chat to test, add or cancel reminders. Typed and spoken English 
 This branch produces a side-by-side ARM64 preview. Open Chat → Thinkly Today and paste “Alex will submit the report in two minutes.” Allow notifications. Check the next alert, complete the task, then refresh. Tasks are extracted from English action patterns on this device. Dates without times default to 9 AM local, next week defaults to Monday. Android alarms are inexact. The 8 AM summary covers active tasks. Tasks survive source deletion. Delete them separately in Today.
 
 Use Settings → Thinkly Pro to test both tiers without money. Local quotas reset with the device calendar and can reset on clearing data. The preview is not for sale. Before a Play release, use stable release signing, remove PRO_PREVIEW, set PLAY_PUBLIC_KEY to the Play app licensing public key, configure thinkly_pro_lifetime as a non-consumable and verify the purchase, restore and refund lifecycle with Play testers. Purchase signatures are checked locally. Add server-side revocation reconciliation before accepting payments.
+
+### Thinkly 1.4.1 beta
+Share a single image, PDF (up to 25 MB) or plain text into Thinkly. Review before saving or tracking. First-time setup must finish before review. Use Settings → Privacy and alerts for the optional app lock and a notification test. App lock uses local authentication, not file encryption. Check on physical devices before relying on it.
+
+In Spaces, choose New agent and select a template. Use Pro preview for multiple agents. Returning to Free keeps one chosen agent and flow active in Work. Others stay paused. Previously tracked actions continue until completed. No paid subscription is active in the preview. The seven-day recap covers tasks still stored on this phone. The activity log keeps up to 80 recent events.
+
+For future beta updates, use package com.thinkly.offline.beta and a higher versionCode. The CI artifact uses a temporary debug certificate. Run scripts/sign-beta.sh on a trusted signing machine before distributing. Preserve the same private keystore outside the repository and verify the certificate fingerprint for each update.

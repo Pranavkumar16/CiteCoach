@@ -1,10 +1,11 @@
 package com.citecoach.citecoach
 
-import io.flutter.embedding.android.FlutterActivity
+import io.flutter.embedding.android.FlutterFragmentActivity
 import io.flutter.embedding.engine.FlutterEngine
 
-class MainActivity : FlutterActivity() {
+class MainActivity : FlutterFragmentActivity() {
     private lateinit var llmPlugin: LlmPlugin
+    private lateinit var device: DeviceAccess
     private lateinit var alerts: ReminderBridge
     private var voice: LocalVoice? = null
     private var pages: PdfPages? = null
@@ -13,6 +14,7 @@ class MainActivity : FlutterActivity() {
         super.configureFlutterEngine(flutterEngine)
         llmPlugin = LlmPlugin()
         llmPlugin.register(flutterEngine, this)
+        device=DeviceAccess(this,flutterEngine.dartExecutor.binaryMessenger)
         alerts = ReminderBridge(this,flutterEngine.dartExecutor.binaryMessenger)
         voice = LocalVoice(this,flutterEngine.dartExecutor.binaryMessenger)
         pages = PdfPages(applicationContext, flutterEngine.dartExecutor.binaryMessenger)
@@ -23,6 +25,22 @@ class MainActivity : FlutterActivity() {
         if(requestCode==7733) voice?.granted(grantResults.firstOrNull()==android.content.pm.PackageManager.PERMISSION_GRANTED)
         else super.onRequestPermissionsResult(requestCode,permissions,grantResults)
     }
+    override fun onNewIntent(intent: android.content.Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        if(::device.isInitialized)device.receive(intent)
+    }
+    override fun onCreate(savedInstanceState: android.os.Bundle?){
+        if(privateMode(this))window.addFlags(android.view.WindowManager.LayoutParams.FLAG_SECURE)
+        super.onCreate(savedInstanceState)
+        if(::device.isInitialized)device.cover()
+    }
+    override fun onStart(){
+        super.onStart()
+        if(::device.isInitialized)device.cover()
+    }
+    override fun onResume(){super.onResume();if(::device.isInitialized)device.resume()}
+    override fun onStop(){if(::device.isInitialized)device.cover();super.onStop()}
     override fun onPause() {
         voice?.stop()
         super.onPause()
@@ -30,7 +48,7 @@ class MainActivity : FlutterActivity() {
     override fun onDestroy() {
         voice?.close()
         pages?.close()
-        llmPlugin.dispose()
+        if(::llmPlugin.isInitialized) llmPlugin.dispose()
         super.onDestroy()
     }
 }

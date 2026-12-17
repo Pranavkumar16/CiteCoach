@@ -1,3 +1,4 @@
+import 'insights.dart';
 import 'today.dart';
 import 'task_time.dart';
 import 'reminders.dart';
@@ -155,38 +156,7 @@ class _AskState extends ConsumerState<AskScreen> {
                       style: Theme.of(context).textTheme.bodyMedium,
                     ),
                     const SizedBox(height: 22),
-                    Card(
-                      child: ListTile(
-                        leading: const Icon(Icons.today_outlined),
-                        title: const Text('Thinkly Today'),
-                        subtitle: const Text(
-                          'Pending tasks and daily follow-ups',
-                        ),
-                        trailing: const Icon(Icons.chevron_right),
-                        onTap: () => today(context),
-                      ),
-                    ),
-                    LiquidGlass(
-                      child: ListTile(
-                        textColor: Colors.white,
-                        iconColor: Colors.white,
-                        contentPadding: const EdgeInsets.symmetric(
-                          horizontal: 20,
-                          vertical: 15,
-                        ),
-                        leading: const Icon(Icons.workspaces_outline, size: 30),
-                        title: const Text(
-                          'Thinkly Spaces',
-                          style: TextStyle(fontWeight: FontWeight.w700),
-                        ),
-                        subtitle: const Text('Documents, agents and flows'),
-                        trailing: const Icon(Icons.chevron_right),
-                        onTap: () => Navigator.push(
-                          context,
-                          MaterialPageRoute(builder: (_) => const Spaces()),
-                        ),
-                      ),
-                    ),
+                    const Overview141(),
                     const SizedBox(height: 16),
                     Card(
                       child: ListTile(

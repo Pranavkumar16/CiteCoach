@@ -36,6 +36,9 @@ static void batch_add(llama_batch & batch, llama_token id, llama_pos pos,
 // JNI Bridge: Kotlin LlmPlugin <-> llama.cpp
 // ============================================================
 
+// The plugin serializes context work on its single inference executor.
+static thread_local llama_context * last_ctx = nullptr;
+static thread_local std::vector<llama_token> previous;
 static std::atomic<bool> stop_requested{false};
 static void inference_error(JNIEnv *env, const char *message) {
     env->ThrowNew(env->FindClass("java/lang/IllegalStateException"), message);
@@ -106,6 +109,8 @@ Java_com_citecoach_citecoach_LlmPlugin_nativeCreateContext(
         return 0;
     }
 
+    last_ctx = nullptr;
+    previous.clear();
     LOGI("Context created (size=%d)", context_size);
     return reinterpret_cast<jlong>(ctx);
 }
@@ -169,13 +174,25 @@ Java_com_citecoach_citecoach_LlmPlugin_nativeGenerate(
         return !env->ExceptionCheck() && keepGoing;
     };
 
-    // Clear memory (KV cache)
-    llama_memory_clear(llama_get_memory(ctx), true);
+    // Always decode the last prompt token for fresh logits. Discard generated
+    // tokens and all text from the first mismatch before the next question.
+    int reuse = 0;
+    auto mem = llama_get_memory(ctx);
+    if (last_ctx == ctx) {
+        while (reuse < n_tokens - 1 && reuse < static_cast<int>(previous.size())
+                && tokens[reuse] == previous[reuse]) ++reuse;
+    }
+    last_ctx = nullptr;
+    previous.clear();
+    if (reuse == 0 || !llama_memory_seq_rm(mem, 0, reuse, -1)) {
+        llama_memory_clear(mem, true);
+        reuse = 0;
+    }
 
     // Process prompt in batches
     llama_batch batch = llama_batch_init(128, 0, 1);
 
-    for (int i = 0; i < n_tokens; i++) {
+    for (int i = reuse; i < n_tokens; i++) {
         if (stop_requested.load()) { llama_batch_free(batch); env->DeleteLocalRef(callbackClass); return; }
         batch_add(batch, tokens[i], i, {0}, false);
         if (batch.n_tokens >= 128 || i == n_tokens - 1) {
@@ -192,6 +209,8 @@ Java_com_citecoach_citecoach_LlmPlugin_nativeGenerate(
         }
     }
 
+    previous = tokens;
+    last_ctx = ctx;
     // Set up sampler
     auto *smpl = llama_sampler_chain_init(llama_sampler_chain_default_params());
     llama_sampler_chain_add(smpl, llama_sampler_init_temp(temperature));
@@ -236,6 +255,7 @@ Java_com_citecoach_citecoach_LlmPlugin_nativeGenerate(
         n_pos++;
 
         if (llama_decode(ctx, batch) != 0) {
+            last_ctx = nullptr;
             LOGE("Failed to decode generated token");
             break;
         }
@@ -259,6 +279,8 @@ Java_com_citecoach_citecoach_LlmPlugin_nativeFreeContext(
 
     auto *ctx = reinterpret_cast<llama_context *>(context_handle);
     if (ctx != nullptr) {
+        previous.clear();
+        last_ctx = nullptr;
         llama_free(ctx);
         LOGI("Context freed");
     }

@@ -1,3 +1,5 @@
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import '../../core/database/database_provider.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -27,6 +29,28 @@ class Plan {
     return false;
   }
 
+  static Future<bool> chooseFree(BuildContext ctx)async{
+    final db=await ProviderScope.containerOf(ctx,listen:false).read(databaseProvider.future);
+    final exists=await db.rawQuery("SELECT name FROM sqlite_master WHERE type='table' AND name='space_tools'");
+    if(exists.isEmpty)return true;
+    final all=await db.query('space_tools',orderBy:'id');
+    final keep=<String,int>{};
+    for(final kind in ['agent','flow']){
+      final options=all.where((t)=>t['kind']==kind).toList();
+      if(options.isEmpty)continue;
+      if(options.length==1){keep[kind]=options.first['id'] as int;continue;}
+      if(!ctx.mounted)return false;
+      final id=await showDialog<int>(context:ctx,builder:(d)=>SimpleDialog(title:Text('Keep one $kind active'),children:[
+        const Padding(padding:EdgeInsets.symmetric(horizontal:22,vertical:10),child:Text('Your choice will be available in Work. The others stay saved and paused. Existing tasks keep their alerts.')),
+        for(final opt in options)SimpleDialogOption(onPressed:()=>Navigator.pop(d,opt['id']),child:Text('${opt["name"]} · ${opt["space"]}')),
+        SimpleDialogOption(onPressed:()=>Navigator.pop(d),child:const Text('Cancel'))
+      ]));
+      if(id==null)return false;
+      keep[kind]=id;
+    }
+    for(final entry in keep.entries){await prefs.setInt('keep_${entry.key}',entry.value);}
+    return true;
+  }
   static Future<void> grant(bool enabled) async {
     await prefs.setBool(preview ? 'previewAccess' : 'playAccess', enabled);
     try {
@@ -175,6 +199,9 @@ class Plan {
                   ),
                   FilledButton(
                     onPressed: () async {
+                      if(pro){
+                        try{if(!await chooseFree(ctx)||!ctx.mounted)return;}catch(_){status.value='Could not load saved agents. Please retry.';return;}
+                      }
                       await grant(!pro);
                       if (ctx.mounted) Navigator.pop(ctx);
                     },
