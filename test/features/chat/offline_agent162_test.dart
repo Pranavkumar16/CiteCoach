@@ -1,15 +1,13 @@
+import 'package:citecoach/core/constants/app_strings.dart';
 import 'dart:convert';
 import 'dart:io';
-import 'dart:ui' as ui;
 import 'package:flutter/material.dart';
-import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:shared_preferences/shared_preferences.dart';
-import 'package:citecoach/core/theme/app_theme.dart';
-import 'package:citecoach/core/theme/app_theme_data.dart';
 import 'package:citecoach/features/thinkly/plan.dart';
+import 'package:citecoach/features/thinkly/agent_page.dart';
 import 'package:citecoach/features/setup/data/model_downloader.dart';
 import 'package:citecoach/features/chat/data/llm_service.dart';
 
@@ -50,7 +48,7 @@ void main(){
  });
  test('package consistency',(){
  final source=File('pubspec.yaml').readAsStringSync();
- expect(source,contains('version: 1.6.2+13'));
+ expect(source,contains('version: '+AppStrings.appVersion+'+'));
  for(final v in ModelVariant.values){
  expect(v.urls.single,endsWith('/${v.fileName}'));
  expect(v.urls.single,contains(RegExp(r'/resolve/[0-9a-f]{40}/')));
