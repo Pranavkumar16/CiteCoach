@@ -1,3 +1,5 @@
+import '../features/thinkly/dashboard.dart';
+import '../features/thinkly/spaces.dart';
 import '../features/thinkly/access.dart';
 import 'package:citecoach/core/widgets/liquid_glass.dart';
 import '../core/database/database_provider.dart';
@@ -139,11 +141,12 @@ GoRouter createRouter(Ref ref) {
           GoRoute(
             path: AppRoutes.home,
             name: 'home',
-            builder: (context, state) => const AskScreen(),
+            builder: (context, state) => const Dashboard(),
           ),
           GoRoute(
               path: '/scan', builder: (context, state) => const ScanScreen()),
-          GoRoute(path: '/ask', redirect: (_, __) => '/home'),
+          GoRoute(path: '/ask', builder: (_, __) => const AskScreen()),
+          GoRoute(path: '/agents', builder: (_, __) => const Spaces()),
           GoRoute(
             path: '/tools',
             builder: (context, state) => const HomeScreen(),
@@ -265,7 +268,7 @@ class _MainShell extends ConsumerWidget {
                       child: const Text('Retry opening local library'))
                   : const CircularProgressIndicator()));
     }
-    const paths = [AppRoutes.home, '/scan', AppRoutes.library, AppRoutes.learn];
+    const paths = tabs16;
     final index = paths.indexOf(location);
     if (index < 0) return child;
     return Scaffold(
@@ -277,26 +280,7 @@ class _MainShell extends ConsumerWidget {
             child: LiquidGlass(
                 bar: true,
                 radius: 32,
-                child: NavigationBar(
-                    height: 70,
-                    backgroundColor: Colors.transparent,
-                    elevation: 0,
-                    surfaceTintColor: Colors.transparent,
-                    selectedIndex: index,
-                    onDestinationSelected: (i) {
-                      if (i != index) context.go(paths[i]);
-                    },
-                    destinations: const [
-                      NavigationDestination(
-                          icon: Icon(Icons.chat_bubble_outline), label: 'Chat'),
-                      NavigationDestination(
-                          icon: Icon(Icons.camera_alt_outlined), label: 'Scan'),
-                      NavigationDestination(
-                          icon: Icon(Icons.auto_stories_outlined),
-                          label: 'Library'),
-                      NavigationDestination(
-                          icon: Icon(Icons.school_outlined), label: 'Learn')
-                    ]))));
+                child: Dock16(index))));
   }
 }
 

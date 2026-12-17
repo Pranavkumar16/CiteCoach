@@ -103,24 +103,28 @@ class _AgentPage extends ConsumerState<AgentPage>{
  Text(next==0?'No scheduled report':'Next report · ${stamp(next)}',style:const TextStyle(color:Colors.white))])),
  SwitchListTile(contentPadding:EdgeInsets.zero,value:enabled,onChanged:busy?null:(v)=>setState(()=>enabled=v),title:const Text('Agent enabled'),subtitle:const Text('Pausing stops new checks. Existing task alerts stay on.')),
  TextField(controller:goal,maxLines:3,maxLength:350,decoration:const InputDecoration(labelText:'Agent goal',border:OutlineInputBorder())),
- const Text('Your goal guides AI answers. The rules below control automatic actions.'),
+
  heading('How should I work?'),
  for(final m in ['Assistant','Proactive','Autonomous'])RadioListTile<String>(contentPadding:EdgeInsets.zero,value:m,groupValue:mode,onChanged:(v)=>setState(()=>mode=v!),title:Text(m),subtitle:Text(m=='Assistant'?'Run when asked.':m=='Proactive'?'Suggest actions for review in Today.':'Track new tasks and follow up. Ask before marking work complete.')),
  if(mode!='Assistant')...[
- heading('Listen for new information'),
- const Text('Choose what this agent can process across the app. Meeting audio always requires consent.'),
+ heading('Sources'),
+
  Wrap(spacing:6,children:[for(final event in eventTypes)FilterChip(label:Text(event),selected:events.contains(event),onSelected:(v)=>setState((){if(v){events.add(event);}else{events.remove(event);}}))]),
- TextField(controller:filter,maxLength:100,decoration:const InputDecoration(labelText:'Optional keywords, separated by commas',hintText:'project, quote, testing')),
- const Text('A matching word selects the entire note. Leave blank for all selected inputs.'),
  heading('Progress reports'),
  Wrap(spacing:6,children:[for(final f in ['Event only','Daily','Weekly'])ChoiceChip(label:Text(f),selected:frequency==f,onSelected:(_)=>setState(()=>frequency=f))]),
  if(frequency=='Weekly')DropdownButton<int>(isExpanded:true,value:day,items:[for(int i=1;i<=7;i++)DropdownMenuItem(value:i,child:Text(['Mon','Tue','Wed','Thu','Fri','Sat','Sun'][i-1]))],onChanged:(v)=>setState(()=>day=v!)),
  if(frequency!='Event only')ListTile(title:Text(time.format(c)),subtitle:const Text('Local time. Android may delay delivery.'),leading:const Icon(Icons.schedule),onTap:()async{final t=await showTimePicker(context:c,initialTime:time);if(mounted&&t!=null)setState(()=>time=t);}),
+ ],
+ ExpansionTile(tilePadding:EdgeInsets.zero,title:const Text('Advanced'),children:[
+ if(mode!='Assistant')...[
+ TextField(controller:filter,maxLength:100,decoration:const InputDecoration(labelText:'Optional keywords, separated by commas',hintText:'project, quote, testing')),
+ const Text('A matching word selects the entire note. Leave blank for all selected inputs.'),
  heading('Collaborate'),
  if(partners.isEmpty)const Text('Enable another Proactive or Autonomous agent in this Space to share newly tracked tasks.'),
  if(partners.isNotEmpty)DropdownButton<int>(value:partner,isExpanded:true,items:[const DropdownMenuItem(value:0,child:Text('Keep tasks with this agent')),for(final p in partners)DropdownMenuItem(value:p['id'] as int,child:Text('Share new tasks with ${p["name"]}'))],onChanged:(v)=>setState(()=>partner=v!)),
  ],
  SwitchListTile(contentPadding:EdgeInsets.zero,title:const Text('Local memory'),subtitle:const Text('Remember decision lines, saved facts and the latest 12 reports. Saving with memory off clears these. Tracked tasks remain.'),value:retain,onChanged:(v)=>setState(()=>retain=v)),
+ ]),
  FilledButton(onPressed:busy?null:()=>run('save'),child:const Text('Save agent settings')),
  if(busy)const LinearProgressIndicator(),
  if(message.isNotEmpty)Text(message),

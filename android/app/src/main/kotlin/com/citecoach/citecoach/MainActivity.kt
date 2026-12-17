@@ -16,6 +16,7 @@ class MainActivity : FlutterFragmentActivity() {
         llmPlugin.register(flutterEngine, this)
         device=DeviceAccess(this,flutterEngine.dartExecutor.binaryMessenger)
         alerts = ReminderBridge(this,flutterEngine.dartExecutor.binaryMessenger)
+        connectSignals(this,flutterEngine.dartExecutor.binaryMessenger)
         voice = LocalVoice(this,flutterEngine.dartExecutor.binaryMessenger)
         pages = PdfPages(applicationContext, flutterEngine.dartExecutor.binaryMessenger)
     }

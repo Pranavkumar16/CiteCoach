@@ -1,3 +1,4 @@
+import 'dart:convert';
 import 'agent_page.dart';
 import 'automation.dart';
 import 'insights.dart';
@@ -196,6 +197,26 @@ class _SpacesState extends ConsumerState<Spaces> {
       return;
     }
     if (!mounted) return;
+    if(kind=='agent'){
+      final draft=await Navigator.push<Map<String,dynamic>>(context,MaterialPageRoute(builder:(_)=>const AgentWizard()));
+      if(!mounted||draft==null)return;
+      final title=draft['name'] as String;
+      final goal=draft['goal'] as String;
+      final id=await store.add(space,kind,title,goal);
+      try{
+        if(!Plan.pro)await Plan.prefs.setInt('keep_agent',id);
+        await bridge14.invokeMethod('configure',{'json':jsonEncode({...draft,'id':id,'space':space,'enabled':true,'memory':false,'frequency':'Event only','partner':0,'filter':'','hour':17,'minute':0,'weekday':5}),'pro':Plan.pro,'keep':Plan.prefs.getInt('keep_agent')??0});
+      }catch(_){
+        await store.db.delete('space_tools',where:'id=?',whereArgs:[id]);
+        if(mounted)ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content:Text('Could not create agent. Try again.')));
+        return;
+      }
+      await logAgent(title,'Created in $space');
+      if(!mounted)return;
+      await refresh();
+      if(mounted)setState((){chosen=id;agent=goal;});
+      return;
+    }
     String name = '', instructions = '';
     final naming=TextEditingController();
     final editor = TextEditingController();
@@ -368,7 +389,7 @@ class _SpacesState extends ConsumerState<Spaces> {
     final theme = Theme.of(context);
     return Scaffold(
       appBar: AppBar(
-        title: const Text('Thinkly Spaces'),
+        title: const Text('Agents'),
         actions: [
           IconButton(tooltip:'Agent activity',onPressed:()=>history(context),icon:const Icon(Icons.history)),
           IconButton(
@@ -382,15 +403,6 @@ class _SpacesState extends ConsumerState<Spaces> {
         child: ListView(
           padding: const EdgeInsets.all(18),
           children: [
-            ListTile(
-              contentPadding: EdgeInsets.zero,
-              leading: const Icon(Icons.today_outlined),
-              title: const Text('Thinkly Today'),
-              subtitle: const Text(
-                'Track meeting actions and see pending work',
-              ),
-              onTap: () => today(context),
-            ),
             SegmentedButton<String>(
               segments: [
                 for (final s in ['Work', 'Education', 'Personal'])
@@ -431,9 +443,6 @@ class _SpacesState extends ConsumerState<Spaces> {
               ),
             ),
             const SizedBox(height: 10),
-            const Text(
-              'Tasks use up to four excerpts from this Space on your device. Check the original pages for details.',
-            ),
             if (busy) const LinearProgressIndicator(),
             if (answer.isNotEmpty)
               Card(
@@ -472,11 +481,6 @@ class _SpacesState extends ConsumerState<Spaces> {
                   ),
                 ],
               ),
-              if(kind=='agent')const Text('Tap a saved agent to set its mode, memory and reports.'),
-              if (kind == 'agent' && !Plan.pro)
-                const Text(
-                  'Free includes one reusable custom agent. Built-in presets stay available.',
-                ),
               if (kind == 'agent')
                 Wrap(
                   spacing: 6,
@@ -509,7 +513,7 @@ class _SpacesState extends ConsumerState<Spaces> {
                   ),
                   title: Text(t['name'] as String),
                   isThreeLine:kind=='agent',
-                  subtitle: Text(t['instructions'] as String),
+                  subtitle: Text(t['instructions'] as String,maxLines:1,overflow:TextOverflow.ellipsis),
                   onTap: busy
                       ? null
                       : () {
@@ -604,10 +608,7 @@ class _SpacesState extends ConsumerState<Spaces> {
                   icon: const Icon(Icons.graphic_eq),
                   label: const Text('Listen with selected agent'),
                 ),
-              if (kind == 'flow')
-                const Text(
-                  'Tap a task, or use the mic above and say “Run” followed by its name.',
-                ),
+
               if (kind == 'flow')
                 Wrap(
                   spacing: 6,
@@ -649,3 +650,46 @@ class _SpacesState extends ConsumerState<Spaces> {
     );
   }
 }
+
+class AgentWizard extends StatefulWidget{
+ const AgentWizard({super.key});
+ @override State<AgentWizard> createState()=>_AgentWizard();
+}
+class _AgentWizard extends State<AgentWizard>{
+ int step=0;
+ final name=TextEditingController(),goal=TextEditingController();
+ final sources=<String>{};
+ String mode='Assistant';
+ @override void dispose(){name.dispose();goal.dispose();super.dispose();}
+ @override Widget build(BuildContext c){
+ final ok=step==0?name.text.trim().isNotEmpty&&goal.text.trim().isNotEmpty:step!=2||mode=='Assistant'||sources.isNotEmpty;
+ return Scaffold(appBar:AppBar(title:const Text('New agent'),leading:BackButton(onPressed:(){if(step==0){Navigator.pop(c);}else{setState(()=>step--);}})),
+ body:SafeArea(child:ListView(padding:const EdgeInsets.all(22),children:[
+ LinearProgressIndicator(value:(step+1)/3,borderRadius:BorderRadius.circular(6)),
+ const SizedBox(height:26),Text('STEP ${step+1} OF 3',style:Theme.of(c).textTheme.labelMedium),
+ const SizedBox(height:10),Text(['Choose a goal','Choose sources','How should I help?'][step],style:Theme.of(c).textTheme.headlineMedium),
+ const SizedBox(height:20),
+ if(step==0)...[
+ Wrap(spacing:8,runSpacing:6,children:[for(final t in templates.entries)ChoiceChip(label:Text(t.key),selected:name.text==t.key,onSelected:(_)=>setState((){name.text=t.key;goal.text=t.value;}))]),
+ const SizedBox(height:20),
+ TextField(controller:name,maxLength:40,onChanged:(_)=>setState((){}),decoration:const InputDecoration(labelText:'Name',border:OutlineInputBorder())),
+ TextField(controller:goal,maxLength:350,maxLines:4,onChanged:(_)=>setState((){}),decoration:InputDecoration(labelText:'Goal for AI answers',border:const OutlineInputBorder(),suffixIcon:IconButton(tooltip:'Dictate goal',icon:const Icon(Icons.mic_none),onPressed:()async{final v=await dictate(c);if(mounted&&v!=null)setState(()=>goal.text=v.takeGoal());}))),
+ ],
+ if(step==1)...[
+ const Text('Allow task detection across Thinkly. Leave all off for manual use.'),
+ for(final s in eventTypes)SwitchListTile(contentPadding:EdgeInsets.zero,title:Text(s),subtitle:Text({'Meetings':'Approved transcripts','Notes':'Notes added in Today','Shares':'Items shared with Thinkly','Documents':'New imports'}[s]!),value:sources.contains(s),onChanged:(v)=>setState((){if(v){sources.add(s);}else{sources.remove(s);}}))],
+ if(step==2)...[
+ for(final (m,body) in [('Assistant','Only when asked'),('Proactive','Suggest tasks for review'),('Autonomous','Track tasks and follow up automatically')])
+ Card(child:RadioListTile<String>(value:m,groupValue:mode,onChanged:(v)=>setState(()=>mode=v!),title:Text(m),subtitle:Text(body))),
+ const SizedBox(height:14),
+ Text(!ok?'Go back and select a source.':mode=='Assistant'?'No automatic checks.':'${sources.join(" · ")}\nYou confirm completions.'),
+ ],
+ const SizedBox(height:24),
+ FilledButton(onPressed:!ok?null:(){
+ if(step<2){FocusScope.of(c).unfocus();setState(()=>step++);return;}
+ Navigator.pop(c,<String,dynamic>{'name':name.text.trim(),'goal':goal.text.trim(),'events':sources.toList(),'mode':mode});
+ },child:Text(step==2?'Create agent':'Continue'))
+ ])));
+ }
+}
+extension on String{String takeGoal()=>length>350?substring(0,350):this;}

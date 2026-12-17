@@ -152,7 +152,7 @@ class _ScanState extends ConsumerState<ScanScreen> {
           children: [
             Text('Scan notes', style: theme.textTheme.headlineMedium),
             const SizedBox(height: 16),
-            LiquidGlass(
+            Container(decoration:BoxDecoration(borderRadius:BorderRadius.circular(28),gradient:const LinearGradient(colors:[Color(0xff103951),Color(0xff006c74)])),
               child: InkWell(
                 borderRadius: BorderRadius.circular(28),
                 onTap: busy ? null : () => take(1),
@@ -249,9 +249,7 @@ class _ScanState extends ConsumerState<ScanScreen> {
               ),
             ],
             const SizedBox(height: 8),
-            const Text(
-              'Use clear text for best results. Check handwriting before saving.',
-            ),
+
             TextButton(
               onPressed: () => context.push('/tools'),
               child: const Text('More document tools'),

@@ -26,7 +26,7 @@ android {
     }
 
     defaultConfig {
-        applicationId = "com.thinkly.offline.agents"
+        applicationId = "com.thinkly.offline.autopilot"
         minSdk = 24
         targetSdk = flutter.targetSdkVersion
         versionCode = flutter.versionCode

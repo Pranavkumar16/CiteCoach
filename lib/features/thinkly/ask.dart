@@ -156,7 +156,7 @@ class _AskState extends ConsumerState<AskScreen> {
                       style: Theme.of(context).textTheme.bodyMedium,
                     ),
                     const SizedBox(height: 22),
-                    const Overview141(),
+                    
                     const SizedBox(height: 16),
                     Card(
                       child: ListTile(
@@ -212,7 +212,7 @@ class _AskState extends ConsumerState<AskScreen> {
                       ),
                     const SizedBox(height: 15),
                     const Text(
-                      'General chat stays in this session. Open a library document for answers with page references.',
+                      'Chats clear when you leave.',
                       textAlign: TextAlign.center,
                     ),
                   ],
