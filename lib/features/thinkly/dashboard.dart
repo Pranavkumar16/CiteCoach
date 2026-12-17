@@ -2,7 +2,6 @@ import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 import 'package:intl/intl.dart';
 import 'automation.dart';
-import 'pilot.dart';
 import 'plan.dart';
 import 'today.dart';
 import 'listen.dart';
@@ -45,8 +44,8 @@ class Dashboard extends StatefulWidget{
 }
 class _Dashboard extends State<Dashboard> with WidgetsBindingObserver{
  List<Entry> open=[],agents=[];
- int pending=0,changes=0;
- bool active=false,error=false;
+ int changes=0;
+ bool error=false;
  @override void initState(){super.initState();WidgetsBinding.instance.addObserver(this);load();}
  @override void dispose(){WidgetsBinding.instance.removeObserver(this);super.dispose();}
  @override void didChangeAppLifecycleState(AppLifecycleState state){if(state==AppLifecycleState.resumed)load();}
@@ -54,16 +53,14 @@ class _Dashboard extends State<Dashboard> with WidgetsBindingObserver{
  try{
  final t=await tracked();
  final a=await configs();
- final s=await signalsState();
  int rank(Entry e)=>e['due']==0?9007199254740991:e['due'] as int;
  if(mounted)setState((){
  open=t.where((e)=>e['done']!=true).toList()..sort((x,y)=>rank(x).compareTo(rank(y)));
- agents=a.where(running).toList();pending=inbox(s).length;active=s['allowed']==true&&(s['apps'] as List).isNotEmpty;changes=reviews().length;error=false;
+ agents=a.where(running).toList();changes=reviews().length;error=false;
  });
  }catch(_){if(mounted)setState(()=>error=true);}
  }
  Future<void> showTasks()async{await today(context);if(mounted)await load();}
- Future<void> pilot()async{await Navigator.push(context,MaterialPageRoute(builder:(_)=>const Pilot()));if(mounted)await load();}
  Widget task(Entry e){
  final due=e['due'] as int;
  final date=DateTime.fromMillisecondsSinceEpoch(due);
@@ -103,7 +100,7 @@ class _Dashboard extends State<Dashboard> with WidgetsBindingObserver{
  if(open.isEmpty)ListTile(contentPadding:EdgeInsets.zero,leading:const Icon(Icons.task_alt_rounded),title:Text(error?'Open Today':'No open tasks'),trailing:const Icon(Icons.add),onTap:showTasks),
  for(final e in open.take(3))task(e),
  const Divider(height:26),
- ListTile(contentPadding:EdgeInsets.zero,leading:Icon(Icons.auto_awesome,color:scheme.primary),title:const Text('Autopilot'),subtitle:Text(pending>0?'$pending for review':active?'Watching selected alerts':'Choose notification sources'),trailing:const Icon(Icons.chevron_right),onTap:pilot),
+ ListTile(contentPadding:EdgeInsets.zero,leading:Icon(Icons.notifications_none_rounded,color:scheme.primary),title:const Text('Task reminders'),subtitle:const Text('Review notes and follow-ups'),trailing:const Icon(Icons.chevron_right),onTap:showTasks),
  ListTile(contentPadding:EdgeInsets.zero,leading:const Icon(Icons.hub_outlined),title:Text(agents.isEmpty?'Create an agent':agents.first['name']),subtitle:Text(agents.isEmpty?'Set a goal':'${agents.first["mode"]} · ${agents.first["space"]}'),onTap:()=>c.go('/agents'),trailing:const Icon(Icons.chevron_right)),
  ]))));
  }

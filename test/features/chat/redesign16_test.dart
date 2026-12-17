@@ -1,6 +1,5 @@
 import 'package:citecoach/features/thinkly/dashboard.dart';
 import 'package:citecoach/features/thinkly/spaces.dart';
-import 'package:citecoach/features/thinkly/pilot.dart';
 import 'package:citecoach/features/thinkly/scan.dart';
 import 'package:citecoach/core/widgets/liquid_glass.dart';
 import 'dart:convert';
@@ -24,7 +23,7 @@ void main(){
     await (FontLoader('MaterialIcons')..addFont(rootBundle.load('fonts/MaterialIcons-Regular.otf'))).load();
   });
  for(final width in [390,320]){
- testWidgets('Autopilot and agent setup at $width',(t)async{
+ testWidgets('Task reminders and agent setup at $width',(t)async{
  t.view.physicalSize=Size(width.toDouble(),844);
  t.view.devicePixelRatio=1;
  addTearDown(t.view.resetPhysicalSize);addTearDown(t.view.resetDevicePixelRatio);
@@ -32,19 +31,12 @@ void main(){
  Plan.init(await SharedPreferences.getInstance());
  final messenger=TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
  final now=DateTime.now().millisecondsSinceEpoch;
- var tracked=0;
  messenger.setMockMethodCallHandler(bridge14,(call)async{
  switch(call.method){
  case 'configs':return [jsonEncode({'id':1,'enabled':true,'name':'Meeting assistant','space':'Work','mode':'Proactive'})];
  case 'list':return {'items':[jsonEncode({'key':'quote','title':'Send the proposal','due':now+5400000,'id':1,'done':false}),jsonEncode({'key':'deck','title':'Review design feedback','due':now+86400000,'id':2,'done':false})]};
- case 'track':tracked++;return 1;
  default:throw MissingPluginException();
  }
- });
- var items=[jsonEncode({'id':'1','text':'Alex will submit the report tomorrow.','app':'Teams','at':now})];
- messenger.setMockMethodCallHandler(signals,(call)async{
- if(call.method=='remove')items=[];
- return {'apps':['Teams'],'allowed':true,'items':items};
  });
  final key=GlobalKey();
  Future<void> mount(Widget page,[int? tab])async{
@@ -70,13 +62,9 @@ void main(){
  await mount(const Dashboard(),0);
  await t.runAsync(()async{await precacheImage(const AssetImage('assets/icons/app_icon.png'),key.currentContext!);});await t.pumpAndSettle();
  expect(find.text('Send the proposal'),findsOneWidget);
+ expect(find.text('Autopilot'),findsNothing);expect(find.text('Task reminders'),findsOneWidget);
  await shot('Home');
  await mount(const ScanScreen(),2);await shot('Scan');
- await mount(const Pilot());await shot('Autopilot');
- expect(tracked,0);
- await tap('Track in Today');expect(tracked,1);
- expect(find.text('Track in Today'),findsNothing);
- await t.pump(const Duration(seconds:5));await t.pumpAndSettle();
  await mount(const AgentWizard());
  await tap('Meeting assistant');await shot('Goal');await tap('Continue');
  await tap('Meetings');await shot('Sources');await tap('Continue');
