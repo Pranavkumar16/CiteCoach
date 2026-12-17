@@ -159,7 +159,7 @@ class _Setup extends ConsumerState<OfflineSetup> {
                             child: ListTile(
                                 leading: Icon(Icons.wifi),
                                 title: Text('Wi-Fi recommended'),
-                                subtitle: Text('About 1.2 GB to download'))),
+                                subtitle: Text('397 MB – 1.11 GB by device'))),
                       const SizedBox(height: 36),
                       SizedBox(
                           width: double.infinity,

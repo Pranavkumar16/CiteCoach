@@ -3,7 +3,7 @@
 abstract final class AppStrings {
   // App Info
   static const String appName = 'Thinkly';
-  static const String appVersion = '1.5.0';
+  static const String appVersion = '1.6.2';
   static const String appTagline = 'Offline document intelligence';
   
   // Setup Flow - Privacy Screen
@@ -28,7 +28,7 @@ abstract final class AppStrings {
   static const String modelName = 'Thinkly AI';
   static const String modelDescription =
       'Offline assistance for understanding your documents';
-  static const String modelSize = '1056 MB';
+  static const String modelSize = '397 MB – 1.11 GB';
   static const String modelNetwork = 'Wi-Fi recommended';
   static const String modelTime = 'Varies by connection';
   static const String downloadSizeLabel = 'Download Size';

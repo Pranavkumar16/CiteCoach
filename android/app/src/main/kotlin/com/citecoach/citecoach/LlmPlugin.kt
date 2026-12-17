@@ -92,6 +92,12 @@ class LlmPlugin : MethodChannel.MethodCallHandler {
 
     override fun onMethodCall(call: MethodCall, result: MethodChannel.Result) {
         when (call.method) {
+            "deviceRam" -> {
+                val manager=context?.getSystemService(Context.ACTIVITY_SERVICE) as? ActivityManager
+                val info=ActivityManager.MemoryInfo()
+                manager?.getMemoryInfo(info)
+                result.success(info.totalMem)
+            }
             "loadModel" -> {
                 val modelPath = call.argument<String>("modelPath")
                 loadModel(modelPath, result)

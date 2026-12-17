@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'package:flutter/services.dart';
 import 'dart:io';
 
 import 'package:dio/dio.dart';
@@ -15,6 +16,12 @@ enum DownloadStatus { idle, downloading, paused, completed, failed }
 
 /// Internal package identity; product UI uses Thinkly AI.
 enum ModelVariant {
+  compact(
+    fileName:'Qwen3-0.6B-Q4_K_M.gguf',
+    sizeBytes:396705472,
+    displayName:'Thinkly AI',
+    urls:['https://huggingface.co/unsloth/Qwen3-0.6B-GGUF/resolve/50968a4468ef4233ed78cd7c3de230dd1d61a56b/Qwen3-0.6B-Q4_K_M.gguf'],
+  ),
   qwen317b(
     fileName: 'Qwen3-1.7B-Q4_K_M.gguf',
     sizeBytes: 1107409472,
@@ -109,8 +116,23 @@ class ModelDownloader {
   static const String modelSha256 =
       'b139949c5bd74937ad8ed8c8cf3d9ffb1e99c866c823204dc42c0d91fa181897';
 
-  /// Use the evaluated balanced package consistently on supported devices.
-  Future<ModelVariant> selectedVariant() async => defaultVariant;
+  static const compactSha256='ac2d97712095a558e31573f62f466a3f9d93990898b0ec79d7c974c1780d524a';
+  static ModelVariant choose(int bytes)=>bytes>0 && bytes<=6*1024*1024*1024
+      ?ModelVariant.compact:defaultVariant;
+  static Future<ModelVariant>? _choice;
+  Future<ModelVariant> selectedVariant()=>_choice??=_select();
+  Future<ModelVariant> _select()async{
+    try {
+      final dir=await getApplicationDocumentsDirectory();
+      for(final v in ModelVariant.values){
+        final f=File('${dir.path}/models/${v.fileName}');
+        if(await f.exists()&&await f.length()==v.sizeBytes)return v;
+      }
+      final total=await const MethodChannel('com.citecoach/llm').invokeMethod<int>('deviceRam');
+      return choose(total??0);
+    }catch(_){return defaultVariant;}
+  }
+  int _expected=modelSizeBytes;
 
   late Dio _dio;
   StreamController<DownloadProgress>? _progressController;
@@ -228,6 +250,7 @@ class ModelDownloader {
       final modelPath = await getModelPath();
       await _ensureDirectoryExists(modelPath);
 
+      _expected=variant.sizeBytes;
       final success = await _downloadFileWithRetry(
         urls: variant.urls,
         savePath: modelPath,
@@ -264,7 +287,9 @@ class ModelDownloader {
     required double progressOffset,
   }) async {
     final token = _cancelToken!;
-    if (savePath.endsWith(modelFileName) && await isModelDownloaded())
+    final variant=await selectedVariant();
+    if(!savePath.endsWith(variant.fileName))throw StateError("Package mismatch");
+    if (await isModelDownloaded())
       return true;
     for (int attempt = 0; attempt < _maxRetries; attempt++) {
       for (final url in urls) {
@@ -274,8 +299,7 @@ class ModelDownloader {
           if (token.isCancelled) throw token.cancelError!;
           var existingBytes =
               await tempFile.exists() ? await tempFile.length() : 0;
-          if (existingBytes >= expectedSize ||
-              !savePath.endsWith(modelFileName)) {
+          if (existingBytes >= expectedSize) {
             existingBytes = 0;
           }
           if (existingBytes == 0) {
@@ -334,10 +358,10 @@ class ModelDownloader {
           );
 
           // Verify the pinned package before replacing any installed file.
-          if (savePath.endsWith(modelFileName)) {
+          {
             final digest = await sha256.bind(tempFile.openRead()).first;
-            if (await tempFile.length() != modelSizeBytes ||
-                digest.toString() != modelSha256) {
+            if (await tempFile.length() != variant.sizeBytes ||
+                digest.toString() != (variant==ModelVariant.compact?compactSha256:modelSha256)) {
               await tempFile.delete();
               throw const FormatException(
                   'AI download verification failed. Please retry.');
@@ -362,7 +386,7 @@ class ModelDownloader {
               'ModelDownloader: Attempt ${attempt + 1} failed for $url: $e');
 
           if (attempt == _maxRetries - 1 && url == urls.last) {
-            if (!savePath.endsWith(modelFileName)) return false;
+
             _status = DownloadStatus.failed;
             final errorMsg = _getUserFriendlyError(e);
             _progressController?.add(DownloadProgress.failed(errorMsg));
@@ -424,7 +448,7 @@ class ModelDownloader {
       status: DownloadStatus.paused,
       progress: _progress,
       downloadedBytes: _downloadedBytes,
-      totalBytes: modelSizeBytes,
+      totalBytes: _expected,
     ));
     debugPrint('ModelDownloader: Paused at ${(_progress * 100).toInt()}%');
   }

@@ -1,3 +1,5 @@
+import 'automation.dart' show tracked;
+import 'task_answers.dart';
 import 'insights.dart';
 import 'today.dart';
 import 'task_time.dart';
@@ -24,13 +26,6 @@ class _AskState extends ConsumerState<AskScreen> {
   final messages = <(String, String)>[];
   bool busy = false;
   String partial = '';
-  @override
-  void initState() {
-    super.initState();
-    if (ref.read(setupProvider).isModelDownloaded)
-      ref.read(llmServiceProvider).initialize();
-  }
-
   void bottom() => WidgetsBinding.instance.addPostFrameCallback((_) {
     if (mounted && scroll.hasClients)
       scroll.animateTo(
@@ -59,6 +54,16 @@ class _AskState extends ConsumerState<AskScreen> {
     });
     bottom();
     try {
+      final request=TaskLookup.parse(q);
+      if(request!=null){
+        final items=await tracked();
+        if(mounted)messages.add(('Thinkly',request.answer(items,DateTime.now())));
+        return;
+      }
+      if(!ref.read(setupProvider).isModelDownloaded){
+        messages.add(('Thinkly','Finish AI setup in Settings for general questions.'));
+        return;
+      }
       final reply = await ref
           .read(llmServiceProvider)
           .askOffline(
@@ -262,8 +267,7 @@ class _AskState extends ConsumerState<AskScreen> {
             ),
             Padding(
               padding: const EdgeInsets.all(14),
-              child: ready
-                  ? TextField(
+              child: Column(mainAxisSize:MainAxisSize.min,children:[TextField(
                       controller: field,
                       maxLines: 3,
                       minLines: 1,
@@ -295,14 +299,14 @@ class _AskState extends ConsumerState<AskScreen> {
                           icon: const Icon(Icons.arrow_upward),
                         ),
                       ),
-                    )
-                  : FilledButton(
+                    ),
+                  if(!ready) FilledButton(
                       onPressed: () async {
                         await ref.read(setupProvider.notifier).startDownload();
                         if (context.mounted) context.go('/setup/download');
                       },
                       child: const Text('Download for offline use'),
-                    ),
+                    )]),
             ),
           ],
         ),

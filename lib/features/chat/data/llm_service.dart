@@ -12,7 +12,9 @@ import '../domain/chat_message.dart';
 import 'rag_service.dart';
 
 final llmServiceProvider = Provider<LlmService>((ref) {
-  return LlmService();
+  final service=LlmService();
+  ref.onDispose(service.dispose);
+  return service;
 });
 
 class GenerationResult {
@@ -72,10 +74,21 @@ class LlmService {
 
   /// Initialize the LLM model via platform channel.
   Future<bool>? _loading;
+  Timer? _idle;
+  void _releaseLater(){
+    _idle?.cancel();
+    if(!_isModelLoaded || _pendingResponse!=null)return;
+    _idle=Timer(const Duration(minutes:3),(){
+      if(_pendingResponse!=null||_loading!=null||!_isModelLoaded)return;
+      _isModelLoaded=false;
+      unawaited(_channel.invokeMethod<bool>('unloadModel').then<void>((_){}).catchError((_){}));
+    });
+  }
   Future<bool> initialize() {
     if (_isModelLoaded) return Future.value(true);
     return _loading ??= _loadOnce().whenComplete(() {
       _loading = null;
+      _releaseLater();
     });
   }
 
@@ -149,12 +162,16 @@ class LlmService {
   }
 
   Future<String> askOffline(String question, {StreamCallback? onToken}) async {
+    final result=await askResult(question,onToken:onToken);
+    return result.error??result.response;
+  }
+
+  Future<GenerationResult> askResult(String question,{StreamCallback? onToken}) async {
     final prompt =
         '<|im_start|>system\nYou are Thinkly. Answer briefly and accurately. Say when uncertain.<|im_end|>\n'
         '<|im_start|>user\n${question.replaceAll("<|", "")}\n/no_think<|im_end|>\n'
         '<|im_start|>assistant\n<think>\n\n</think>\n\n';
-    final result = await _run(prompt, const [], onToken);
-    return result.error ?? result.response;
+    return _run(prompt, const [], onToken);
   }
 
   Future<GenerationResult> _run(
@@ -185,6 +202,7 @@ class LlmService {
       debugPrint('LlmService: Generating response...');
 
       final completer = Completer<String>();
+      _idle?.cancel();
       _pendingResponse = completer;
       final responseBuffer = StringBuffer();
 
@@ -280,6 +298,7 @@ class LlmService {
       await _streamSubscription?.cancel();
       _streamSubscription = null;
       _pendingResponse = null;
+      _releaseLater();
     }
   }
 
@@ -376,6 +395,7 @@ class LlmService {
   }
 
   void dispose() {
+    _idle?.cancel();
     _streamSubscription?.cancel();
     _streamSubscription = null;
     if (_isModelLoaded) {

@@ -25,8 +25,11 @@ jobs:
             echo "tests_only=true" >> "$GITHUB_OUTPUT"
           fi
 
-      - name: Verify compact package metadata
-        run: python3 test/compact_check.py
+      - name: Check version consistency
+        run: |
+          VERSION=$(awk '/^version:/ {print $2}' pubspec.yaml | cut -d+ -f1)
+          grep -F "appVersion = '$VERSION'" lib/core/constants/app_strings.dart
+          grep -F "Thinkly $VERSION" android/app/src/main/AndroidManifest.xml
 
       - name: Set up JDK 17
         uses: actions/setup-java@v4
@@ -72,17 +75,17 @@ jobs:
           "$AAPT" dump xmltree "$APK" AndroidManifest.xml > /tmp/thinkly-scopes.txt
           if grep -E "BIND_NOTIFICATION_LISTENER_SERVICE|BIND_ACCESSIBILITY_SERVICE|READ_SMS|RECEIVE_SMS|NotificationListenerService" /tmp/thinkly-scopes.txt; then exit 1; fi
           grep -F "android.permission.POST_NOTIFICATIONS" /tmp/thinkly-scopes.txt
-          grep -F "package: name='com.thinkly.offline.autopilot'" /tmp/thinkly-manifest.txt
+          grep -F "package: name='com.thinkly.offline.focus162'" /tmp/thinkly-manifest.txt
           grep -F "launchable-activity: name='com.citecoach.citecoach.MainActivity'" /tmp/thinkly-manifest.txt
-          cp "$APK" Thinkly-1.6.1-arm64.apk
-          sha256sum Thinkly-1.6.1-arm64.apk
+          cp "$APK" Thinkly-1.6.2-arm64.apk
+          sha256sum Thinkly-1.6.2-arm64.apk
 
       - name: Upload APK
         if: steps.scope.outputs.tests_only != 'true'
         uses: actions/upload-artifact@v4
         with:
           name: thinkly-release-apk
-          path: Thinkly-1.6.1-arm64.apk
+          path: Thinkly-1.6.2-arm64.apk
           retention-days: 30
 
       - name: Run tests
