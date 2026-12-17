@@ -68,6 +68,7 @@ void main(){
  await t.tap(find.text(label));await t.pumpAndSettle();
  }
  await mount(const Dashboard(),0);
+ await t.runAsync(()async{await precacheImage(const AssetImage('assets/icons/app_icon.png'),key.currentContext!);});await t.pumpAndSettle();
  expect(find.text('Send the proposal'),findsOneWidget);
  await shot('Home');
  await mount(const ScanScreen(),2);await shot('Scan');
@@ -75,6 +76,7 @@ void main(){
  expect(tracked,0);
  await tap('Track in Today');expect(tracked,1);
  expect(find.text('Track in Today'),findsNothing);
+ await t.pump(const Duration(seconds:5));await t.pumpAndSettle();
  await mount(const AgentWizard());
  await tap('Meeting assistant');await shot('Goal');await tap('Continue');
  await tap('Meetings');await shot('Sources');await tap('Continue');
