@@ -39,7 +39,11 @@ class MainActivity : FlutterFragmentActivity() {
         super.onStart()
         if(::device.isInitialized)device.cover()
     }
-    override fun onResume(){super.onResume();if(::device.isInitialized)device.resume()}
+    override fun onResume(){
+        super.onResume()
+        if(::device.isInitialized)device.resume()
+        if(::alerts.isInitialized)alerts.retryDue()
+    }
     override fun onStop(){if(::device.isInitialized)device.cover();super.onStop()}
     override fun onPause() {
         voice?.stop()
