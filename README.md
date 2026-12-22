@@ -1,4 +1,4 @@
-# Thinkly Free 1.3
+# Thinkly 1.7.0 (Build 14)
 
 Open the source directory in Android Studio or VS Code. The adjacent cut directory holds the editable animated welcome. The video is already bundled in assets/video/welcome.mp4.
 
@@ -57,4 +57,4 @@ Share a single image, PDF (up to 25 MB) or plain text into Thinkly. Review befor
 
 In Spaces, choose New agent and select a template. Use Pro preview for multiple agents. Returning to Free keeps one chosen agent and flow active in Work. Others stay paused. Previously tracked actions continue until completed. No paid subscription is active in the preview. The seven-day recap covers tasks still stored on this phone. The activity log keeps up to 80 recent events.
 
-For future beta updates, use package com.thinkly.offline.beta and a higher versionCode. The CI artifact uses a temporary debug certificate. Run scripts/sign-beta.sh on a trusted signing machine before distributing. Preserve the same private keystore outside the repository and verify the certificate fingerprint for each update.
+For future beta updates, use package com.thinkly.offline.focus162 and a higher versionCode. The CI artifact uses a temporary debug certificate. Run scripts/sign-beta.sh on a trusted signing machine before distributing. Preserve the same private keystore outside the repository and verify the certificate fingerprint for each update.

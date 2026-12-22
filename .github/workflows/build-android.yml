@@ -2,7 +2,7 @@ name: Build Android APK
 
 on:
   push:
-    branches: [ main, 'thinkly/android-v1-1', 'thinkly/android-1-6' ]
+    branches: [ main, 'thinkly/android-v1-1', 'thinkly/android-1-6', 'thinkly/android-1-7' ]
   pull_request:
     branches: [ main ]
   workflow_dispatch:
@@ -77,15 +77,15 @@ jobs:
           grep -F "android.permission.POST_NOTIFICATIONS" /tmp/thinkly-scopes.txt
           grep -F "package: name='com.thinkly.offline.focus162'" /tmp/thinkly-manifest.txt
           grep -F "launchable-activity: name='com.citecoach.citecoach.MainActivity'" /tmp/thinkly-manifest.txt
-          cp "$APK" Thinkly-1.6.2-arm64.apk
-          sha256sum Thinkly-1.6.2-arm64.apk
+          cp "$APK" Thinkly-1.7.0-arm64.apk
+          sha256sum Thinkly-1.7.0-arm64.apk
 
       - name: Upload APK
         if: steps.scope.outputs.tests_only != 'true'
         uses: actions/upload-artifact@v4
         with:
           name: thinkly-release-apk
-          path: Thinkly-1.6.2-arm64.apk
+          path: Thinkly-1.7.0-arm64.apk
           retention-days: 30
 
       - name: Run tests
