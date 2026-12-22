@@ -220,6 +220,7 @@ Java_com_citecoach_citecoach_LlmPlugin_nativeGenerate(
     llama_sampler_chain_add(smpl, llama_sampler_init_dist(42));
 
     // Generate tokens
+    std::vector<char> piece(256);
     int n_generated = 0;
     int n_pos = n_tokens;
 
@@ -234,7 +235,6 @@ Java_com_citecoach_citecoach_LlmPlugin_nativeGenerate(
         }
 
         // Convert token to text
-        std::vector<char> piece(256);
         int n = llama_token_to_piece(vocab, new_token, piece.data(), piece.size(), 0, true);
         if (n < 0) {
             piece.resize(static_cast<size_t>(-n));
@@ -249,6 +249,10 @@ Java_com_citecoach_citecoach_LlmPlugin_nativeGenerate(
         // Preserve partial UTF-8 characters across pieces and send real UTF-16.
         if (!emit(utf8.append(token_text))) break;
 
+        // Decoding only prepares logits for the next sample.
+        ++n_generated;
+        if (n_generated >= max_tokens || stop_requested.load()) break;
+
         // Prepare next batch
         batch_clear(batch);
         batch_add(batch, new_token, n_pos, {0}, true);
@@ -259,8 +263,6 @@ Java_com_citecoach_citecoach_LlmPlugin_nativeGenerate(
             LOGE("Failed to decode generated token");
             break;
         }
-
-        n_generated++;
     }
 
     if (!env->ExceptionCheck() && !stop_requested.load()) emit(utf8.append({}, true));
