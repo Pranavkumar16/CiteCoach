@@ -60,7 +60,9 @@ private class Tasks(val ctx:Context){
         if(op=="fire"){
             if(t.optBoolean("sent"))return
             if(t.getLong("at")>System.currentTimeMillis()){schedule(t);return}
-            if(allowed()){
+            // Keep blocked reminders due until notification access returns.
+            if(!allowed())return
+            run {
                 val locked=privateMode(ctx)
                 val detail=if(locked)PendingIntent.getActivity(ctx,id,Intent(ctx,MainActivity::class.java),FLAGS) else PendingIntent.getActivity(ctx,id,Intent(ctx,ReminderDetail::class.java).putExtra("id",id),FLAGS)
                 val b=if(Build.VERSION.SDK_INT>=26) Notification.Builder(ctx,CHANNEL) else Notification.Builder(ctx).setPriority(Notification.PRIORITY_HIGH).setDefaults(Notification.DEFAULT_ALL)
@@ -317,7 +319,20 @@ class ReminderDetail:Activity(){
 class ReminderBridge(private val host:Activity,messenger:BinaryMessenger){
     private val tasks=Tasks(host)
     private var permission:MethodChannel.Result?=null
-    fun permissionResult(){permission?.success(tasks.allowed());permission=null}
+    fun retryDue(){
+        if(!tasks.allowed())return
+        val now=System.currentTimeMillis()
+        for(task in tasks.all()){
+            if(!task.optBoolean("sent") && !task.optBoolean("done") && task.getLong("at")<=now){
+                tasks.act(task.getInt("id"),"fire")
+            }
+        }
+    }
+    fun permissionResult(){
+        permission?.success(tasks.allowed())
+        permission=null
+        retryDue()
+    }
     init{
         MethodChannel(messenger,"thinkly/reminders").setMethodCallHandler{call,result->
           try{
