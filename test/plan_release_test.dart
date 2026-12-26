@@ -4,8 +4,20 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:citecoach/features/thinkly/plan.dart';
 
 void main() {
+  setUp(() {
+    Plan.waiting = false;
+    Plan.price = null;
+    Plan.pending = false;
+    Plan.status.value = '';
+  });
   testWidgets('Play purchase and restore remain discoverable offline',
       (tester) async {
+    final messenger = TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+    messenger.setMockMethodCallHandler(Plan.play, (call) async {
+      expect(call.method, 'refresh');
+      return null;
+    });
+    addTearDown(() => messenger.setMockMethodCallHandler(Plan.play, null));
     SharedPreferences.setMockInitialValues({});
     Plan.init(await SharedPreferences.getInstance());
     await tester.pumpWidget(MaterialApp(
