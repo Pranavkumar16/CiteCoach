@@ -2,7 +2,6 @@ import 'today.dart';
 import 'plan.dart';
 import 'reminders.dart';
 import 'listen.dart';
-import 'package:citecoach/core/widgets/liquid_glass.dart';
 import '../../core/database/database_provider.dart';
 import 'dart:io';
 import 'package:camera/camera.dart';
@@ -19,13 +18,15 @@ import '../setup/providers/setup_provider.dart';
 import 'practice.dart';
 
 class ScanScreen extends ConsumerStatefulWidget {
-  const ScanScreen({super.key});
+  final bool summary;
+  const ScanScreen({super.key, this.summary = false});
   @override
   ConsumerState<ScanScreen> createState() => _ScanState();
 }
 
 class _ScanState extends ConsumerState<ScanScreen> {
-  int mode = 1, action = 0;
+  late int mode = widget.summary ? 0 : 1;
+  late int action = widget.summary ? 1 : 0;
   bool busy = false;
   String status = '';
   final actions = ['Extract action items', 'Summarise notes', 'Read text'];
@@ -77,7 +78,7 @@ class _ScanState extends ConsumerState<ScanScreen> {
       if (text.isNotEmpty) {
         await Plan.count('documents');
         if (!mounted) return;
-        await autoTrack(context, text,source:'Documents');
+        await autoTrack(context, text, source: 'Documents');
         if (!mounted) return;
       }
       await Navigator.push(
@@ -130,11 +131,11 @@ class _ScanState extends ConsumerState<ScanScreen> {
               ),
             ),
             const SizedBox(width: 8),
-            const Text('Thinkly'),
+            const Flexible(child: FittedBox(fit: BoxFit.scaleDown, child: Text('Thinkly'))),
           ],
         ),
         actions: [
-          if (ready)
+          if (ready && MediaQuery.sizeOf(context).width >= 360)
             const Chip(
               avatar: Icon(Icons.verified_user_outlined, size: 18),
               label: Text('Offline'),
@@ -150,110 +151,147 @@ class _ScanState extends ConsumerState<ScanScreen> {
         child: ListView(
           padding: const EdgeInsets.fromLTRB(18, 10, 18, 28),
           children: [
-            Text('Scan notes', style: theme.textTheme.headlineMedium),
-            const SizedBox(height: 16),
-            Container(decoration:BoxDecoration(borderRadius:BorderRadius.circular(28),gradient:const LinearGradient(colors:[Color(0xff103951),Color(0xff006c74)])),
-              child: InkWell(
-                borderRadius: BorderRadius.circular(28),
-                onTap: busy ? null : () => take(1),
-                child: SizedBox(
-                  width: double.infinity,
-                  height: 166,
-                  child: Column(
-                    mainAxisAlignment: MainAxisAlignment.center,
-                    children: [
-                      if (busy)
-                        const CircularProgressIndicator(color: Colors.white)
-                      else
-                        Icon(
-                          Icons.camera_alt_outlined,
-                          size: 64,
-                          color: Colors.white,
+            Text(
+              widget.summary ? 'Summarise a document' : 'Scan notes',
+              style: theme.textTheme.headlineMedium,
+            ),
+            if (widget.summary && !ready) ...[
+              const Text(
+                'Download the files for offline answers before you summarise a document.',
+              ),
+              FilledButton(
+                onPressed: () => context.push('/settings'),
+                child: const Text('Open settings'),
+              ),
+            ] else ...[
+              if (widget.summary)
+                const Padding(
+                  padding: EdgeInsets.only(top: 6),
+                  child: Text('Take a photo, choose a PDF or paste text.'),
+                ),
+              const SizedBox(height: 16),
+              Container(
+                decoration: BoxDecoration(
+                  borderRadius: BorderRadius.circular(28),
+                  gradient: const LinearGradient(
+                    colors: [Color(0xff103951), Color(0xff006c74)],
+                  ),
+                ),
+                child: InkWell(
+                  borderRadius: BorderRadius.circular(28),
+                  onTap: busy ? null : () => take(1),
+                  child: SizedBox(
+                    width: double.infinity,
+                    height: 166,
+                    child: Column(
+                      mainAxisAlignment: MainAxisAlignment.center,
+                      children: [
+                        if (busy)
+                          const CircularProgressIndicator(color: Colors.white)
+                        else
+                          Icon(
+                            Icons.camera_alt_outlined,
+                            size: 64,
+                            color: Colors.white,
+                          ),
+                        const SizedBox(height: 12),
+                        Text(
+                          busy ? status : 'Open camera',
+                          style: theme.textTheme.titleMedium?.copyWith(
+                            color: Colors.white,
+                          ),
                         ),
-                      const SizedBox(height: 12),
-                      Text(
-                        busy ? status : 'Open camera',
-                        style: theme.textTheme.titleMedium?.copyWith(
-                          color: Colors.white,
-                        ),
-                      ),
-                    ],
+                      ],
+                    ),
                   ),
                 ),
               ),
-            ),
-            const SizedBox(height: 12),
-            SegmentedButton<int>(
-              showSelectedIcon: false,
-              segments: [
-                for (int i = 0; i < 3; i++)
-                  ButtonSegment(
-                    value: i,
-                    label: FittedBox(
-                      child: Text(['Document', 'Whiteboard', 'Photo'][i]),
-                    ),
-                  ),
-              ],
-              selected: {mode},
-              onSelectionChanged: (s) => setState(() => mode = s.first),
-            ),
-            const SizedBox(height: 18),
-            Row(
-              children: [
-                for (final choice in [
-                  (2, Icons.photo_library_outlined, 'Gallery'),
-                  (3, Icons.picture_as_pdf_outlined, 'PDF'),
-                  (0, Icons.content_paste, 'Paste text'),
-                ]) ...[
-                  if (choice.$1 != 2) const SizedBox(width: 8),
-                  Expanded(
-                    child: Card(
-                      child: InkWell(
-                        onTap: busy ? null : () => take(choice.$1),
-                        child: Padding(
-                          padding: const EdgeInsets.symmetric(vertical: 15),
-                          child: Column(
-                            children: [
-                              Icon(choice.$2),
-                              const SizedBox(height: 6),
-                              Text(choice.$3, textAlign: TextAlign.center),
-                            ],
+              const SizedBox(height: 12),
+              if (!widget.summary)
+                SegmentedButton<int>(
+                  showSelectedIcon: false,
+                  segments: [
+                    for (int i = 0; i < 3; i++)
+                      ButtonSegment(
+                        value: i,
+                        label: FittedBox(
+                          child: Text(['Document', 'Whiteboard', 'Photo'][i]),
+                        ),
+                      ),
+                  ],
+                  selected: {mode},
+                  onSelectionChanged: (s) => setState(() => mode = s.first),
+                ),
+              const SizedBox(height: 18),
+              Row(
+                children: [
+                  for (final choice in [
+                    (2, Icons.photo_library_outlined, 'Gallery'),
+                    (3, Icons.picture_as_pdf_outlined, 'PDF'),
+                    (0, Icons.content_paste, 'Paste text'),
+                  ]) ...[
+                    if (choice.$1 != 2) const SizedBox(width: 8),
+                    Expanded(
+                      child: Card(
+                        child: InkWell(
+                          onTap: busy ? null : () => take(choice.$1),
+                          child: Padding(
+                            padding: const EdgeInsets.symmetric(vertical: 15),
+                            child: Column(
+                              children: [
+                                Icon(choice.$2),
+                                const SizedBox(height: 6),
+                                Text(choice.$3, textAlign: TextAlign.center),
+                              ],
+                            ),
                           ),
                         ),
                       ),
                     ),
+                  ],
+                ],
+              ),
+              const SizedBox(height: 18),
+              if (!widget.summary)
+                Text(
+                  'What should Thinkly do?',
+                  style: theme.textTheme.titleLarge,
+                ),
+              if (!widget.summary)
+                for (int i = 0; i < 3; i++) ...[
+                  const SizedBox(height: 8),
+                  Card(
+                    color: action == i
+                        ? theme.colorScheme.primaryContainer
+                        : null,
+                    child: ListTile(
+                      selected: action == i,
+                      selectedColor: theme.colorScheme.onPrimaryContainer,
+                      leading: Icon(
+                        [
+                          Icons.checklist,
+                          Icons.short_text,
+                          Icons.text_fields,
+                        ][i],
+                      ),
+                      title: Text(actions[i]),
+                      trailing: Icon(
+                        action == i
+                            ? Icons.radio_button_checked
+                            : Icons.radio_button_unchecked,
+                      ),
+                      onTap: () => setState(() => action = i),
+                    ),
                   ),
                 ],
-              ],
-            ),
-            const SizedBox(height: 18),
-            Text('After capture', style: theme.textTheme.titleLarge),
-            for (int i = 0; i < 3; i++) ...[
               const SizedBox(height: 8),
-              Card(
-                color: action == i ? theme.colorScheme.primaryContainer : null,
-                child: ListTile(
-                  selected: action == i,
-                  selectedColor: theme.colorScheme.onPrimaryContainer,
-                  leading: Icon(
-                    [Icons.checklist, Icons.short_text, Icons.text_fields][i],
-                  ),
-                  title: Text(actions[i]),
-                  trailing: Icon(
-                    action == i
-                        ? Icons.radio_button_checked
-                        : Icons.radio_button_unchecked,
-                  ),
-                  onTap: () => setState(() => action = i),
-                ),
-              ),
-            ],
-            const SizedBox(height: 8),
 
-            TextButton(
-              onPressed: () => context.push('/tools'),
-              child: const Text('More document tools'),
-            ),
+              if (!widget.summary)
+                TextButton(
+                  onPressed: () => context.push('/tools'),
+                  child: const Text('More document tools'),
+                ),
+            ],
           ],
         ),
       ),
@@ -436,7 +474,7 @@ class ReviewScreen extends ConsumerStatefulWidget {
     required this.action,
     this.original,
     this.photo = false,
-    this.alreadyCounted=false,
+    this.alreadyCounted = false,
   });
   @override
   ConsumerState<ReviewScreen> createState() => _ReviewState();
@@ -467,7 +505,7 @@ class _ReviewState extends ConsumerState<ReviewScreen> {
     final text = edit.text.trim();
     if (text.isEmpty || busy) return;
     setState(() => busy = true);
-    await autoTrack(context, text,source:'Documents');
+    await autoTrack(context, text, source: 'Documents');
     if (!mounted) return;
     var output = '';
     try {
@@ -499,7 +537,9 @@ class _ReviewState extends ConsumerState<ReviewScreen> {
   Future<void> save(bool original) async {
     if (busy || (!original && edit.text.trim().isEmpty)) return;
     setState(() => busy = true);
-    final charge = !widget.alreadyCounted && (widget.original == null || widget.text.trim().isEmpty);
+    final charge =
+        !widget.alreadyCounted &&
+        (widget.original == null || widget.text.trim().isEmpty);
     if (charge && (!await Plan.allow(context, 'documents', 5) || !mounted)) {
       if (mounted) setState(() => busy = false);
       return;

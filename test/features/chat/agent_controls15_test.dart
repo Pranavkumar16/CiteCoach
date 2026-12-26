@@ -38,7 +38,7 @@ void main(){
     final key=GlobalKey();
     await tester.pumpWidget(ProviderScope(child:MaterialApp(theme:AppTheme.fromExtension(AppThemeData.daylight()),home:RepaintBoundary(key:key,child:const AgentPage({'id':1,'space':'Work','name':'Meeting assistant','instructions':'Track commitments and prepare a weekly report.'})))));
     await tester.pumpAndSettle();
-    for(final label in ['Autonomous','Weekly','Shares','Advanced','Local memory','Save agent settings']){
+    for(final label in ['Assistant settings','Track tasks automatically','Weekly','Shares','Advanced','Local memory','Save assistant settings']){
       await tester.ensureVisible(find.text(label));
       await tester.tap(find.text(label));
       await tester.pumpAndSettle();

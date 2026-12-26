@@ -52,3 +52,12 @@ android/app/src/main/cpp/llama.cpp/
 ios/Pods/
 ios/.symlinks/
 android/app/src/main/assets/voice-en/
+
+*.jks
+*.keystore
+*.p12
+*.aab
+*.apk
+.env*
+android/local.properties
+key.properties

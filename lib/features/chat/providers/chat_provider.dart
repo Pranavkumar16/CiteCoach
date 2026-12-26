@@ -1,9 +1,12 @@
+import '../../../core/performance.dart';
 import 'dart:async';
 import 'package:equatable/equatable.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../thinkly/token_buffer.dart';
 import '../data/chat_repository.dart';
+import '../data/quick_answer.dart';
 import '../data/llm_service.dart';
 import '../data/rag_service.dart';
 import '../domain/chat_message.dart';
@@ -118,6 +121,13 @@ class ChatNotifier extends StateNotifier<ChatState> {
   final LlmService _llmService;
 
   int _requestId = 0;
+  String? _lastSubject;
+  String? _lastSearch;
+  void _forgetEvidence() {
+    _lastSubject = null;
+    _lastSearch = null;
+  }
+
   bool _isCurrent(int requestId) => mounted && requestId == _requestId;
 
   void cancelGeneration() {
@@ -139,22 +149,22 @@ class ChatNotifier extends StateNotifier<ChatState> {
   Future<void> initialize(int documentId) async {
     debugPrint('ChatNotifier: Initializing for document $documentId');
 
-    state = state.copyWith(
-      documentId: documentId,
-      isLoading: true,
-      clearError: true,
-    );
+    if (state.isGenerating) cancelGeneration();
+    final opening = ++_requestId;
+    _forgetEvidence();
+    state = ChatState(documentId: documentId, isLoading: true);
+    unawaited(_ragService.prepare(documentId));
 
     try {
       // Load existing messages
       final messages = await _repository.getMessages(documentId);
-      if (!mounted) return;
+      if (!_isCurrent(opening)) return;
 
       state = state.copyWith(messages: messages, isLoading: false);
 
       debugPrint('ChatNotifier: Loaded ${messages.length} messages');
     } catch (e) {
-      if (!mounted) return;
+      if (!_isCurrent(opening)) return;
       debugPrint('ChatNotifier: Failed to load messages: $e');
       state = state.copyWith(
         isLoading: false,
@@ -178,7 +188,19 @@ class ChatNotifier extends StateNotifier<ChatState> {
     final documentId = state.documentId;
     if (documentId == null || content.trim().isEmpty || state.isInputDisabled)
       return;
+    final documentTimer = Stopwatch()..start();
+    int? firstText;
     final requestId = ++_requestId;
+    final follow = RagService.isFollowUp(content);
+    final previous = state.lastUserMessage?.content;
+    final subject = _lastSubject ?? previous;
+    final buffer = TokenBuffer((part) {
+      firstText ??= documentTimer.elapsedMilliseconds;
+      if (!_isCurrent(requestId)) return;
+      state = state.copyWith(
+          streamingContent: state.streamingContent + part,
+          activity: 'Writing your answer…');
+    });
     state = state.copyWith(
       isGenerating: true,
       clearError: true,
@@ -186,10 +208,6 @@ class ChatNotifier extends StateNotifier<ChatState> {
     );
 
     try {
-      debugPrint(
-        'ChatNotifier: Sending message: "${content.substring(0, content.length.clamp(0, 50))}..."',
-      );
-
       // Create and save user message
       final userMessage = ChatMessage.user(
         documentId: documentId,
@@ -216,15 +234,19 @@ class ChatNotifier extends StateNotifier<ChatState> {
         clearError: true,
       );
 
-      // Check cache first
-      final cachedAnswer = await _repository.getCachedAnswer(
-        documentId,
-        content.trim(),
-      );
+      // Prefer a labelled source line. When none exists, keep the existing
+      // cached model answer available, including offline without the model.
+      final field = QuickAnswer.field(content) != null;
+      final fieldAnswer =
+          field ? await _ragService.lookup(documentId, content) : null;
+      if (!_isCurrent(requestId)) return;
+      final cachedAnswer = follow || fieldAnswer != null
+          ? null
+          : await _repository.getCachedAnswer(documentId, content.trim());
       if (!_isCurrent(requestId)) return;
 
       if (cachedAnswer != null) {
-        debugPrint('ChatNotifier: Cache hit!');
+        _forgetEvidence();
 
         // Convert page numbers to Citation objects
         final citations = cachedAnswer.citations
@@ -242,7 +264,14 @@ class ChatNotifier extends StateNotifier<ChatState> {
 
         final savedAssistant = await _repository.saveMessage(assistantMessage);
         if (!_isCurrent(requestId)) return;
-        if (savedAssistant != null) {
+        if (savedAssistant == null) {
+          state = state.copyWith(
+              isGenerating: false,
+              error: 'Could not save the reply. Retry your question.');
+          return;
+        } else {
+          Performance.document(
+              documentTimer.elapsedMilliseconds, null, "Saved answer");
           state = state.copyWith(
             messages: [...state.messages, savedAssistant],
             isGenerating: false,
@@ -251,9 +280,11 @@ class ChatNotifier extends StateNotifier<ChatState> {
         return;
       }
 
-      final direct = await _ragService.lookup(documentId, content);
+      final direct = fieldAnswer ??
+          (field ? null : await _ragService.lookup(documentId, content));
       if (!_isCurrent(requestId)) return;
       if (direct != null) {
+        _forgetEvidence();
         final refs = direct.evidence.entries
             .map((e) =>
                 Citation(pageNumber: e.key, chunkIndex: 0, text: e.value))
@@ -262,6 +293,8 @@ class ChatNotifier extends StateNotifier<ChatState> {
             documentId: documentId, content: direct.text, citations: refs));
         if (!_isCurrent(requestId)) return;
         if (saved == null) throw StateError('Could not save answer');
+        Performance.document(
+            documentTimer.elapsedMilliseconds, null, 'Direct lookup');
         state = state.copyWith(
             messages: [...state.messages, saved], isGenerating: false);
         return;
@@ -269,10 +302,23 @@ class ChatNotifier extends StateNotifier<ChatState> {
 
       // Retrieve relevant context
       debugPrint('ChatNotifier: Retrieving context...');
-      final retrievalResult = await _ragService.retrieve(
-        documentId,
-        content.trim(),
-      );
+      final same = follow && RagService.reuseEvidence(content);
+      // Always go through the document cache so invalidation also applies
+      // to the current chat. A new question gets its own literal search first.
+      var search =
+          same ? (_lastSearch ?? subject ?? content.trim()) : content.trim();
+      var retrievalResult =
+          await _ragService.retrieveForChat(documentId, search);
+      if (!_isCurrent(requestId)) return;
+      if (!same &&
+          follow &&
+          subject != null &&
+          !retrievalResult.isSuccess &&
+          retrievalResult.error == null) {
+        search =
+            '${content.trim()} ${String.fromCharCodes(subject.runes.take(150))}';
+        retrievalResult = await _ragService.retrieveForChat(documentId, search);
+      }
       if (!_isCurrent(requestId)) return;
 
       if (!retrievalResult.isSuccess) {
@@ -306,18 +352,14 @@ class ChatNotifier extends StateNotifier<ChatState> {
       final generationResult = await _llmService.generate(
         query: content.trim(),
         retrievalResult: retrievalResult,
-        conversationHistory: state.messages.sublist(
-          0,
-          state.messages.length - 1,
-        ),
-        onToken: (token) {
-          if (!_isCurrent(requestId)) return;
-          state = state.copyWith(
-            streamingContent: state.streamingContent + token,
-            activity: 'Writing your answer…',
-          );
-        },
+        conversationHistory: follow
+            ? state.messages.sublist(
+                state.messages.length > 3 ? state.messages.length - 3 : 0,
+                state.messages.length - 1)
+            : const [],
+        onToken: buffer.add,
       );
+      buffer.reset();
 
       if (!_isCurrent(requestId)) return;
       if (!generationResult.isSuccess) {
@@ -340,13 +382,24 @@ class ChatNotifier extends StateNotifier<ChatState> {
 
       final savedAssistant = await _repository.saveMessage(assistantMessage);
       if (!_isCurrent(requestId)) return;
-      if (savedAssistant != null) {
+      if (savedAssistant == null) {
+        state = state.copyWith(
+            isGenerating: false,
+            error: 'Could not save the reply. Retry your question.');
+        return;
+      } else {
         state = state.copyWith(
           messages: [...state.messages, savedAssistant],
           isGenerating: false,
           streamingContent: '',
         );
 
+        _lastSubject = same && subject != null ? subject : content.trim();
+        Performance.document(
+            documentTimer.elapsedMilliseconds, firstText, 'Generated answer');
+        _lastSearch = search;
+        // A context-dependent answer must never be reused by question alone.
+        if (follow) return;
         // Cache the response
         await _repository.cacheAnswer(
           documentId: documentId,
@@ -366,6 +419,7 @@ class ChatNotifier extends StateNotifier<ChatState> {
         error: 'An error occurred: ${e.toString()}',
       );
     } finally {
+      buffer.reset();
       if (_isCurrent(requestId)) {
         state = state.copyWith(isGenerating: false, streamingContent: '');
       }
@@ -378,7 +432,7 @@ class ChatNotifier extends StateNotifier<ChatState> {
     if (documentId == null) return;
 
     cancelGeneration();
-    debugPrint('ChatNotifier: Clearing conversation');
+    _forgetEvidence();
 
     await _repository.clearMessages(documentId);
     if (!mounted) return;

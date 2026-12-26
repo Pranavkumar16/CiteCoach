@@ -3,7 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:sqflite/sqflite.dart';
 
 import '../../../core/database/database_provider.dart';
-import '../../../core/database/tables/document_chunks_table.dart';
+
 import '../../processing/data/bm25_service.dart';
 import '../domain/chat_message.dart';
 import 'quick_answer.dart';
@@ -67,23 +67,100 @@ class RagService {
       400; // ~1600 chars; reserve room for instructions and answer
   static const double minScoreThreshold = 0.1;
 
-  /// Cache for BM25 indexes per document.
-  final Map<int, BM25Index> _indexCache = {};
+  // One shared in-flight build per open document. Bound memory across files.
+  final _indexes = <int, Future<BM25Index?>>{};
+  final _fields = <(int, String), QuickAnswer>{};
+  final _passages = <(int, String), RetrievalResult>{};
+
+  static bool isFollowUp(String query) =>
+      (reuseEvidence(query) ||
+          RegExp(r'\b(it|its|that|they|them|their|those|these|he|she|his|her|also|more|another|else|above|previous|same|this|him)\b|^(and |why\b|how about|what about|give (me )?an example|explain further|simplify|elaborate|continue\b)',
+                  caseSensitive: false)
+              .hasMatch(query.trim())) &&
+      !isOverviewQuery(query);
+
+  static bool reuseEvidence(String query) => RegExp(
+          r'^(why|why is that|how so|explain( (it|that|this|further))?( more| simply)?|tell me more|more( details)?|elaborate|simplify( it)?|continue|give (me )?an example|what does (it|that|this) mean)[?.!]*$',
+          caseSensitive: false)
+      .hasMatch(query.trim());
+
+  Future<void> prepare(int id) async {
+    if (_db == null) return;
+    try {
+      await _getOrBuildIndex(id);
+    } catch (_) {
+      // An explicit query retries and reports errors.
+    }
+  }
 
   Future<QuickAnswer?> lookup(int documentId, String question) async {
     final db = _db;
     if (db == null ||
-        (!QuickAnswer.topic(question) && !QuickAnswer.vegetarian(question) && QuickAnswer.field(question)==null))
-      return null;
+        (!QuickAnswer.topic(question) &&
+            !QuickAnswer.vegetarian(question) &&
+            QuickAnswer.field(question) == null)) return null;
     try {
+      final field = QuickAnswer.field(question);
+      if (field != null) {
+        // Scan complete lines, including late pages. Bound the rows crossing
+        // the platform channel and stop as soon as we have six matches.
+        final key = (documentId, field);
+        final hit = _fields.remove(key);
+        if (hit != null) return _fields[key] = hit;
+        final current = _indexes[documentId];
+        final matches = <int, String>{};
+        var cursor = -1;
+        var count = 0;
+        final first = field.split(' ').first;
+        while (count < 6) {
+          final rows = await db.rawQuery(
+              'SELECT page_number, page_text FROM document_pages WHERE document_id=? AND page_number>? AND instr(lower(page_text),?)>0 ORDER BY page_number LIMIT 8',
+              [documentId, cursor, first]);
+          if (rows.isEmpty) break;
+          for (final row in rows) {
+            cursor = row['page_number'] as int;
+            final lines =
+                QuickAnswer.fieldLines(field, row['page_text'] as String)
+                    .take(6 - count)
+                    .toList();
+            if (lines.isNotEmpty) matches[cursor] = lines.join('\n');
+            count += lines.length;
+          }
+          if (rows.length < 8) break;
+        }
+        final answer = QuickAnswer.find(question, matches);
+        if (answer != null &&
+            current != null &&
+            identical(current, _indexes[documentId])) {
+          if (_fields.length >= 24) _fields.remove(_fields.keys.first);
+          _fields[key] = answer;
+        }
+        return answer;
+      }
       final rows = await db.rawQuery(
           'SELECT page_number, substr(page_text,1,5501) AS body FROM document_pages WHERE document_id=? ORDER BY page_number LIMIT 12',
           [documentId]);
-      return QuickAnswer.find(question,
-          {for (final r in rows) r['page_number'] as int: ((r['body'] as String).length <= 5500 ? r['body'] as String : (r['body'] as String).replaceFirst(RegExp(r'[^\n]*$'),'') )});
+      return QuickAnswer.find(question, {
+        for (final r in rows)
+          r['page_number'] as int: ((r['body'] as String).length <= 5500
+              ? r['body'] as String
+              : (r['body'] as String).replaceFirst(RegExp(r'[^\n]*$'), ''))
+      });
     } catch (_) {
       return null;
     }
+  }
+
+  /// Keep Compare, Verify and Learn on the literal retrieval path.
+  Future<RetrievalResult> retrieveForChat(int id, String question) async {
+    final exact = await retrieve(id, question);
+    if (exact.isSuccess ||
+        exact.error != null ||
+        isOverviewQuery(question) ||
+        QuickAnswer.vegetarian(question)) return exact;
+    final related = _bm25Service.alternatives(question);
+    if (related.isEmpty) return exact;
+    return retrieve(id, related);
   }
 
   /// Retrieve relevant context for a query.
@@ -92,13 +169,25 @@ class RagService {
       return RetrievalResult.error('Database not available');
     }
 
-    try {
-      debugPrint(
-        'RagService: Retrieving context for: "${query.substring(0, query.length.clamp(0, 50))}..."',
-      );
+    final key = (documentId, query.trim());
+    final cached = _passages.remove(key);
+    if (cached != null) return _passages[key] = cached;
+    return _retrieve(documentId, query);
+  }
 
+  Future<RetrievalResult> _retrieve(int documentId, String query) async {
+    try {
       // Get or build BM25 index for this document
-      final index = await _getOrBuildIndex(documentId);
+      final pending = _getOrBuildIndex(documentId);
+      final index = await pending;
+      RetrievalResult keep(RetrievalResult result) {
+        if (result.isSuccess && identical(pending, _indexes[documentId])) {
+          if (_passages.length >= 24) _passages.remove(_passages.keys.first);
+          _passages[(documentId, query.trim())] = result;
+        }
+        return result;
+      }
+
       if (index == null || index.chunkCount == 0) {
         return RetrievalResult.error(
           'No indexed content found for this document',
@@ -108,14 +197,14 @@ class RagService {
       // Generic overview prompts have no subject keywords to match. Supply
       // bounded excerpts across the document instead of an empty keyword hit.
       if (isOverviewQuery(query))
-        return buildOverview(index,
-            budget: QuickAnswer.topic(query) ? 480 : 960);
+        return keep(
+            buildOverview(index, budget: QuickAnswer.topic(query) ? 480 : 960));
       if (QuickAnswer.vegetarian(query)) {
         final hits = _bm25Service.search(index, 'vegetarian veg vegan',
             topK: topKChunks);
-        return hits.isEmpty
+        return keep(hits.isEmpty
             ? buildOverview(index, budget: 880)
-            : _buildResult(hits);
+            : _buildResult(hits));
       }
 
       // Search using BM25
@@ -161,9 +250,9 @@ class RagService {
                   'when'
                 }.contains(w))
             .toList();
-        if (words.isNotEmpty) return focused(filtered, words);
+        if (words.isNotEmpty) return keep(focused(filtered, words));
       }
-      return _buildResult(filtered);
+      return keep(_buildResult(filtered));
     } catch (e) {
       debugPrint('RagService: Retrieval error: $e');
       return RetrievalResult.error('Retrieval failed: ${e.toString()}');
@@ -199,37 +288,45 @@ class RagService {
   }
 
   /// Get cached index or build a new one.
-  Future<BM25Index?> _getOrBuildIndex(int documentId) async {
-    if (_indexCache.containsKey(documentId)) {
-      return _indexCache[documentId];
+  Future<BM25Index?> _getOrBuildIndex(int id) {
+    final hit = _indexes.remove(id);
+    if (hit != null) return _indexes[id] = hit;
+    if (_indexes.length >= 3) invalidateIndex(_indexes.keys.first);
+    final pending = _loadIndex(id);
+    _indexes[id] = pending;
+    void discard() {
+      if (identical(_indexes[id], pending)) invalidateIndex(id);
     }
 
-    final chunksTable = DocumentChunksTable(_db!);
-    final chunks = await chunksTable.getByDocumentId(documentId);
-
-    if (chunks.isEmpty) return null;
-
-    final indexableChunks = chunks
-        .map(
-          (c) => IndexableChunk(
-            id: c.id ?? 0,
-            text: c.chunkText,
-            pageNumber: c.pageNumber,
-            chunkIndex: c.chunkIndex,
-            startOffset: c.startOffset,
-            endOffset: c.endOffset,
-          ),
-        )
-        .toList();
-
-    final index = indexableChunks.length > 128
-        ? await compute(_buildIndexInBackground, indexableChunks)
-        : _bm25Service.buildIndex(indexableChunks);
-    _indexCache[documentId] = index;
-    return index;
+    pending.then<void>((index) {
+      if (index == null) discard();
+    }, onError: (Object error) {
+      discard();
+    });
+    return pending;
   }
 
-  @visibleForTesting
+  Future<BM25Index?> _loadIndex(int id) async {
+    // Avoid copying unused embedding blobs to Dart.
+    final rows = await _db!.query('document_chunks',
+        columns: ['id', 'chunk_text', 'page_number', 'chunk_index'],
+        where: 'document_id = ?',
+        whereArgs: [id],
+        orderBy: 'page_number ASC, chunk_index ASC');
+    if (rows.isEmpty) return null;
+    final chunks = [
+      for (final row in rows)
+        IndexableChunk(
+            id: row['id'] as int,
+            text: row['chunk_text'] as String,
+            pageNumber: row['page_number'] as int,
+            chunkIndex: row['chunk_index'] as int)
+    ];
+    return chunks.length > 32
+        ? await compute(_buildIndexInBackground, chunks)
+        : _bm25Service.buildIndex(chunks);
+  }
+
   static bool isOverviewQuery(String query) {
     final normalized = query
         .toLowerCase()
@@ -288,7 +385,9 @@ class RagService {
 
   /// Invalidate cached index for a document (call after reprocessing).
   void invalidateIndex(int documentId) {
-    _indexCache.remove(documentId);
+    _indexes.remove(documentId);
+    _fields.removeWhere((key, _) => key.$1 == documentId);
+    _passages.removeWhere((key, _) => key.$1 == documentId);
   }
 
   /// Build the final result with context and citations, respecting token limit.

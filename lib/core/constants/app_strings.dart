@@ -3,15 +3,15 @@
 abstract final class AppStrings {
   // App Info
   static const String appName = 'Thinkly';
-  static const String appVersion = '1.7.0';
+  static const String appVersion = '1.0.0';
   static const String appTagline = 'Offline document intelligence';
   
   // Setup Flow - Privacy Screen
-  static const String privacyTitle = '100% Offline & Private';
+  static const String privacyTitle = 'Offline by default';
   static const String privacySubtitle = 
-      'Your documents stay on your device. No data ever leaves.';
+      'Your documents stay on your device. Online search is optional.';
   static const String privacyDescription = 
-      'Thinkly works completely offline. Your documents never leave your device.';
+      'Use Thinkly offline or enable online search and approve each query.';
   static const String privacyFeature1Title = 'Fully Offline';
   static const String privacyFeature1Desc = 'No internet required after initial setup';
   static const String privacyFeature2Title = 'On-Device AI';

@@ -48,7 +48,7 @@ Future<void> history(BuildContext c)async{
  })
  ]),body:ListView(padding:const EdgeInsets.all(16),children:[
  const Text('Recent activity on this phone. This log omits document text and conversation content.'),
- if(entries.isEmpty)const ListTile(title:Text('No activity yet. Try a meeting or run an agent in Spaces.')),
+ if(entries.isEmpty)const ListTile(title:Text('No activity yet. Try a meeting or ask an assistant about your files.')),
  for(final item in entries)Builder(builder:(_){
  final e=jsonDecode(item) as List;
  return ListTile(leading:const Icon(Icons.auto_awesome_outlined),title:Text(e[1] as String),subtitle:Text('${e[2]}\n${DateFormat("d MMM, h:mm a").format(DateTime.fromMillisecondsSinceEpoch(e[0] as int))}'));})
@@ -112,7 +112,7 @@ class _Overview extends ConsumerState<Overview141> with WidgetsBindingObserver{
  IconButton(tooltip:'Dismiss tip',onPressed:()async{await Plan.prefs.setBool(dismiss,true);if(mounted)setState((){});},icon:const Icon(Icons.close,size:19))
  ]))),
  const SizedBox(height:10)],
- Card(child:ListTile(leading:const Icon(Icons.workspaces_outline),title:const Text('Thinkly Spaces'),subtitle:const Text('Agents, documents and flows'),onTap:spaces,trailing:IconButton(tooltip:'Agent activity',onPressed:()=>history(c),icon:const Icon(Icons.history))))
+ Card(child:ListTile(leading:const Icon(Icons.workspaces_outline),title:const Text('AI assistants'),subtitle:const Text('Ask about files and run saved actions'),onTap:spaces,trailing:IconButton(tooltip:'Agent activity',onPressed:()=>history(c),icon:const Icon(Icons.history))))
  ]);
  }
 }

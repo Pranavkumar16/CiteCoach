@@ -24,27 +24,86 @@ class QuickAnswer {
   static final foods = RegExp(
       r'\b(?:soups?|noodles?|biryani|rice|pizza|pastas?|salads?|burgers?|desserts?|starters?|drinks?|curr(?:y|ies)|sandwiches|dosa|paneer|dumplings?|wraps?|appetizers?|sides|breads?|thali|kebabs?)\b',
       caseSensitive: false);
-  static String? field(String q){
-    final name=normalize(q).replaceFirst(RegExp(r'^(?:what is |what s |show |find |when is )?(?:the )?'),'');
-    return const {'due date','invoice number','invoice date','total amount','amount due','deadline','reference number','expiry date','order number','start date','end date'}.contains(name)?name:null;
+  static String? field(String q) {
+    final clean = normalize(q);
+    const aliases = {
+      'when is payment due': 'due date',
+      'when is the payment due': 'due date',
+      'when is this invoice due': 'due date',
+      'how much do i owe': 'amount due',
+      'what is the balance due': 'amount due',
+      'when does this expire': 'expiry date',
+      'when does the contract expire': 'expiry date',
+    };
+    if (aliases.containsKey(clean)) return aliases[clean];
+    final name = clean.replaceFirst(
+        RegExp(r'^(?:what is |what s |show |find |when is )?(?:the )?'), '');
+    return const {
+      'due date',
+      'invoice number',
+      'invoice date',
+      'total amount',
+      'amount due',
+      'deadline',
+      'reference number',
+      'expiry date',
+      'order number',
+      'start date',
+      'end date',
+      'payment terms',
+      'payment date',
+      'purchase order',
+      'registration number',
+      'effective date',
+      'contract number',
+      'valid until',
+      'application deadline',
+      'submission deadline',
+      'invoice total',
+      'tax amount',
+      'delivery date',
+      'subtotal',
+      'payment method',
+      'billing period',
+      'policy number',
+      'account number',
+      'renewal date',
+      'notice period',
+      'interest rate',
+      'invoice no',
+      'order id',
+      'booking reference'
+    }.contains(name)
+        ? name
+        : null;
   }
+
+  static Iterable<String> fieldLines(String field, String text) sync* {
+    final pattern = field.split(' ').map(RegExp.escape).join(r'\s+');
+    final match =
+        RegExp('^' + pattern + r'\s*[:#–-]\s*\S', caseSensitive: false);
+    for (final raw in text.split(RegExp(r'[\r\n]+'))) {
+      final line = raw.trim();
+      if (line.length <= 150 && match.hasMatch(line)) yield line;
+    }
+  }
+
   static QuickAnswer? find(String query, Map<int, String> pages) {
-    final labelName=field(query);
-    if(labelName!=null){
-      final lines=<String>[];
-      final evidence=<int,String>{};
-      final match=RegExp('^'+RegExp.escape(labelName)+r'\s*[:#–-]\s*\S',caseSensitive:false);
-      for(final page in pages.entries){
-        for(final raw in page.value.split(RegExp(r'[\r\n]+'))){
-          final line=raw.trim();
-          if(line.length>150||!match.hasMatch(line))continue;
-          evidence[page.key]=line;
+    final labelName = field(query);
+    if (labelName != null) {
+      final lines = <String>[];
+      final evidence = <int, String>{};
+      for (final page in pages.entries) {
+        for (final line in fieldLines(labelName, page.value)) {
+          evidence[page.key] = line;
           lines.add('$line [Page ${page.key}]');
-          if(lines.length>=6)break;
+          if (lines.length >= 6) break;
         }
-        if(lines.length>=6)break;
+        if (lines.length >= 6) break;
       }
-      if(lines.isNotEmpty)return QuickAnswer('Matching document lines\n\n${lines.join("\n")}',evidence);
+      if (lines.isNotEmpty)
+        return QuickAnswer(
+            'Matching document lines\n\n${lines.join("\n")}', evidence);
       return null;
     }
     final veg = vegetarian(query);

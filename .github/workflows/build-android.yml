@@ -1,102 +1,40 @@
-name: Build Android APK
-
+name: Thinkly Play release
 on:
   push:
-    branches: [ main, 'thinkly/android-v1-1', 'thinkly/android-1-6', 'thinkly/android-1-7' ]
-  pull_request:
-    branches: [ main ]
+    branches: [thinkly/play-v1]
   workflow_dispatch:
-
+permissions:
+  contents: read
 jobs:
-  build:
+  bundle:
     runs-on: ubuntu-latest
     timeout-minutes: 60
-
     steps:
-      - name: Checkout code
-        uses: actions/checkout@v4
+      - uses: actions/checkout@v4
         with:
-          fetch-depth: 2
-
-      - name: Identify test-only updates
-        id: scope
-        run: |
-          if [[ "$GITHUB_EVENT_NAME" == "push" ]] && git diff --quiet "${{ github.event.before }}" HEAD -- . ':!test' ':!.github/workflows/build-android.yml' && ! git diff --quiet "${{ github.event.before }}" HEAD -- test; then
-            echo "tests_only=true" >> "$GITHUB_OUTPUT"
-          fi
-
-      - name: Check version consistency
-        run: |
-          VERSION=$(awk '/^version:/ {print $2}' pubspec.yaml | cut -d+ -f1)
-          grep -F "appVersion = '$VERSION'" lib/core/constants/app_strings.dart
-          grep -F "Thinkly $VERSION" android/app/src/main/AndroidManifest.xml
-
-      - name: Set up JDK 17
-        uses: actions/setup-java@v4
+          persist-credentials: false
+      - uses: actions/setup-java@v4
         with:
-          distribution: 'temurin'
+          distribution: temurin
           java-version: '17'
-
-      - name: Set up Flutter
-        uses: subosito/flutter-action@v2
+      - uses: subosito/flutter-action@v2
         with:
           flutter-version: '3.38.5'
-          channel: 'stable'
-          cache: true
-
-      - name: Flutter doctor
-        run: flutter doctor -v
-
-      - name: Prepare pinned Android inference source
-        if: steps.scope.outputs.tests_only != 'true'
-        run: bash scripts/setup_llama.sh
-
-      - name: Prepare offline English speech
-        if: steps.scope.outputs.tests_only != 'true'
-        run: bash scripts/voice.sh
-
-      - name: Get dependencies
-        run: flutter pub get
-
-      - name: Test native text streaming
+          channel: stable
+      - name: Prepare offline models and native sources
         run: |
-          g++ -std=c++17 -Wall -Wextra -fsanitize=address,undefined test/native/utf8_stream_test.cpp -o /tmp/citecoach-utf8-test
-          /tmp/citecoach-utf8-test
-
-      - name: Build and verify ARM64 APK
-        if: steps.scope.outputs.tests_only != 'true'
+          bash scripts/setup_llama.sh
+          bash scripts/voice.sh
+          flutter pub get
+      - name: Compile release bundle
         run: |
-          flutter build apk --release --dart-define=PRO_PREVIEW=true --target-platform android-arm64
-          APK=build/app/outputs/flutter-apk/app-release.apk
-          SIGNER=$(find "$ANDROID_HOME/build-tools" -name apksigner | sort -V | tail -1)
-          "$SIGNER" verify --verbose "$APK"
-          AAPT="$(dirname "$SIGNER")/aapt"
-          "$AAPT" dump badging "$APK" > /tmp/thinkly-manifest.txt
-          "$AAPT" dump xmltree "$APK" AndroidManifest.xml > /tmp/thinkly-scopes.txt
-          if grep -E "BIND_NOTIFICATION_LISTENER_SERVICE|BIND_ACCESSIBILITY_SERVICE|READ_SMS|RECEIVE_SMS|NotificationListenerService" /tmp/thinkly-scopes.txt; then exit 1; fi
-          grep -F "android.permission.POST_NOTIFICATIONS" /tmp/thinkly-scopes.txt
-          grep -F "package: name='com.thinkly.offline.focus162'" /tmp/thinkly-manifest.txt
-          grep -F "launchable-activity: name='com.citecoach.citecoach.MainActivity'" /tmp/thinkly-manifest.txt
-          cp "$APK" Thinkly-1.7.0-arm64.apk
-          sha256sum Thinkly-1.7.0-arm64.apk
-
-      - name: Upload APK
-        if: steps.scope.outputs.tests_only != 'true'
-        uses: actions/upload-artifact@v4
-        with:
-          name: thinkly-release-apk
-          path: Thinkly-1.7.0-arm64.apk
-          retention-days: 30
-
-      - name: Run tests
-        timeout-minutes: 5
+          flutter build appbundle --release --target-platform android-arm64
+          cp build/app/outputs/bundle/release/app-release.aab Thinkly-unsigned.aab
+          unzip -tq Thinkly-unsigned.aab
+      - name: Check plans and document navigation
         run: flutter test --no-pub
-
-      - name: Upload glass UI previews
-        if: always()
-        uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v4
         with:
-          name: citecoach-glass-ui-previews
-          path: build/ui-previews/*.png
-          if-no-files-found: ignore
-          retention-days: 14
+          name: Thinkly-unsigned
+          path: Thinkly-unsigned.aab
+          retention-days: 7

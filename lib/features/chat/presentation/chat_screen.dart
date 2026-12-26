@@ -1,3 +1,4 @@
+import '../../thinkly/ask.dart';
 import '../../thinkly/reminders.dart';
 import '../../thinkly/task_time.dart';
 import '../../thinkly/listen.dart';
@@ -72,7 +73,7 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
   }
 
   void _scrollToBottom() {
-    if (_scrollController.hasClients) {
+    if (mounted && _scrollController.hasClients) {
       _scrollController.animateTo(
         _scrollController.position.maxScrollExtent,
         duration: const Duration(milliseconds: 300),
@@ -118,6 +119,7 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
             Navigator.pop(context);
             context.push(
               '${AppRoutes.documentReader(document.id.toString())}?page=${citation.pageNumber}',
+              extra: 'chat',
             );
           },
         ),
@@ -129,6 +131,7 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
     ref.read(appHapticsProvider).light();
     context.push(
       '${AppRoutes.documentReader(document.id.toString())}?page=$page',
+      extra: 'chat',
     );
   }
 
@@ -215,9 +218,21 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
     // Listen for new messages: scroll + auto-read TTS (if enabled)
     ref.listen<ChatState>(chatProvider, (prev, next) {
       final grew = (prev?.messages.length ?? 0) < next.messages.length;
+      final streaming = next.streamingContent.isNotEmpty &&
+          next.streamingContent != prev?.streamingContent;
+      if ((grew || streaming) && !_showScrollToBottom) {
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          if (!mounted || !_scrollController.hasClients || _showScrollToBottom)
+            return;
+          if (streaming) {
+            _scrollController
+                .jumpTo(_scrollController.position.maxScrollExtent);
+          } else {
+            _scrollToBottom();
+          }
+        });
+      }
       if (grew) {
-        Future.delayed(const Duration(milliseconds: 100), _scrollToBottom);
-
         // Auto-read the new assistant message if enabled
         final newMsg = next.messages.last;
         if (prefs.autoReadResponses &&
@@ -276,7 +291,47 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
                             chatState.messages.last.isAssistant)
                           Align(
                               alignment: Alignment.centerLeft,
-                              child: Speak(chatState.messages.last.content)),
+                              child: Wrap(
+                                  crossAxisAlignment: WrapCrossAlignment.center,
+                                  children: [
+                                    Speak(chatState.messages.last.content),
+                                    PopupMenuButton<String>(
+                                      tooltip: 'Use this answer',
+                                      itemBuilder: (_) => const [
+                                        PopupMenuItem(
+                                            value: 'Tutor',
+                                            child: Text('Explain with Tutor')),
+                                        PopupMenuItem(
+                                            value: 'Writing coach',
+                                            child: Text(
+                                                'Summarise with Writing coach')),
+                                        PopupMenuItem(
+                                            value: 'Reminder',
+                                            child: Text('Set a reminder')),
+                                      ],
+                                      onSelected: (role) {
+                                        final text =
+                                            chatState.messages.last.content;
+                                        if (role == 'Reminder') {
+                                          reminders(context, text);
+                                          return;
+                                        }
+                                        final task = role == 'Tutor'
+                                            ? 'Explain in simple steps'
+                                            : 'Summarise in three bullets';
+                                        Navigator.of(context).push(
+                                            MaterialPageRoute(
+                                                builder: (_) => AskScreen(
+                                                    role: role,
+                                                    instruction: task,
+                                                    initialText:
+                                                        '$task using this excerpt: ${text.characters.take(430)}')));
+                                      },
+                                      child: const Padding(
+                                          padding: EdgeInsets.all(12),
+                                          child: Text('Use answer ▾')),
+                                    )
+                                  ])),
                         if (chatState.isGenerating)
                           GenerationStatus(
                             label: chatState.activity,
@@ -362,6 +417,7 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
                   ref.read(appHapticsProvider).light();
                   context.push(
                     AppRoutes.documentReader(document.id.toString()),
+                    extra: 'chat',
                   );
                 }
               : null,

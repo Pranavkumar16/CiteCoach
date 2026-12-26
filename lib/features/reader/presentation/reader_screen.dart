@@ -1,3 +1,4 @@
+import 'reader_navigation.dart';
 import 'dart:io';
 
 import 'package:flutter/material.dart';
@@ -16,10 +17,12 @@ class ReaderScreen extends ConsumerStatefulWidget {
     super.key,
     required this.documentId,
     this.initialPage,
+    this.fromChat = false,
   });
 
   final int documentId;
   final int? initialPage;
+  final bool fromChat;
 
   @override
   ConsumerState<ReaderScreen> createState() => _ReaderScreenState();
@@ -31,7 +34,14 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen> {
   int _currentPage = 1;
   int _totalPages = 0;
   bool _isLoaded = false;
-  bool _showControls = true;
+  void _back() => ReaderNavigation.leave(context, AppRoutes.library);
+
+  Widget get _backButton => IconButton(
+        tooltip: 'Back',
+        color: Colors.white,
+        icon: const Icon(Icons.arrow_back),
+        onPressed: _back,
+      );
   PdfTextSearchResult? _searchResult;
   final TextEditingController _searchController = TextEditingController();
   bool _isSearching = false;
@@ -81,87 +91,73 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen> {
         .firstOrNull;
 
     if (document == null) {
-      return Scaffold(
-        appBar: AppBar(title: const Text('Reader')),
-        body: const Center(child: Text('Document not found')),
-      );
+      return ReaderNavigation(
+          fallback: AppRoutes.library,
+          child: Scaffold(
+            appBar: AppBar(
+                backgroundColor: AppColors.zinc900,
+                leading: _backButton,
+                title: const Text('Reader',
+                    style: TextStyle(color: Colors.white))),
+            body: const Center(child: Text('Document not found')),
+          ));
     }
 
     final file = File(document.filePath);
 
-    return Scaffold(
-      backgroundColor: AppColors.zinc900,
-      body: SafeArea(
-        child: Stack(
-          children: [
-            // PDF Viewer
-            GestureDetector(
-              onTap: () => setState(() => _showControls = !_showControls),
-              child: SfPdfViewer.file(
-                file,
-                key: _pdfViewerKey,
-                controller: _pdfController,
-                canShowScrollHead: true,
-                canShowScrollStatus: true,
-                enableDoubleTapZooming: true,
-                enableTextSelection: true,
-                pageSpacing: 4,
-                onDocumentLoaded: (details) {
-                  setState(() {
-                    _totalPages = details.document.pages.count;
-                    _isLoaded = true;
+    return ReaderNavigation(
+      fallback: AppRoutes.library,
+      child: Scaffold(
+        backgroundColor: AppColors.zinc900,
+        body: SafeArea(
+            child: Column(children: [
+          IconTheme(
+              data: const IconThemeData(color: Colors.white),
+              child: _buildTopBar(context, document)),
+          if (_isSearching) _buildSearchBar(),
+          Expanded(
+            child: SfPdfViewer.file(
+              file,
+              key: _pdfViewerKey,
+              controller: _pdfController,
+              canShowScrollHead: true,
+              canShowScrollStatus: true,
+              enableDoubleTapZooming: true,
+              enableTextSelection: true,
+              pageSpacing: 4,
+              onDocumentLoaded: (details) {
+                if (!mounted) return;
+                setState(() {
+                  _totalPages = details.document.pages.count;
+                  _isLoaded = true;
+                });
+                // Jump to initial page if specified (e.g. from citation tap)
+                if (widget.initialPage != null && widget.initialPage! > 0) {
+                  Future.delayed(const Duration(milliseconds: 300), () {
+                    if (mounted && _totalPages > 0)
+                      _jumpToPage(widget.initialPage!.clamp(1, _totalPages));
                   });
-                  // Jump to initial page if specified (e.g. from citation tap)
-                  if (widget.initialPage != null && widget.initialPage! > 0) {
-                    Future.delayed(const Duration(milliseconds: 300), () {
-                      _jumpToPage(widget.initialPage!);
-                    });
-                  }
-                },
-                onPageChanged: (details) {
-                  setState(() {
-                    _currentPage = details.newPageNumber;
-                  });
-                },
-                onDocumentLoadFailed: (details) {
-                  ScaffoldMessenger.of(context).showSnackBar(
-                    SnackBar(
-                      content: Text('Failed to load PDF: ${details.description}'),
-                      backgroundColor: AppColors.errorRed,
-                    ),
-                  );
-                },
-              ),
+                }
+              },
+              onPageChanged: (details) {
+                if (!mounted) return;
+                setState(() {
+                  _currentPage = details.newPageNumber;
+                });
+              },
+              onDocumentLoadFailed: (details) {
+                if (!mounted) return;
+                ScaffoldMessenger.of(context).showSnackBar(
+                  SnackBar(
+                    content: Text('Failed to load PDF: ${details.description}'),
+                    backgroundColor: AppColors.errorRed,
+                  ),
+                );
+              },
             ),
-
-            // Top toolbar
-            if (_showControls)
-              Positioned(
-                top: 0,
-                left: 0,
-                right: 0,
-                child: _buildTopBar(context, document),
-              ),
-
-            // Search bar
-            if (_isSearching)
-              Positioned(
-                top: 56,
-                left: 0,
-                right: 0,
-                child: _buildSearchBar(),
-              ),
-
-            // Bottom toolbar
-            if (_showControls && _isLoaded)
-              Positioned(
-                bottom: 0,
-                left: 0,
-                right: 0,
-                child: _buildBottomBar(context, document),
-              ),
-          ],
-        ),
+          ),
+          if (_isLoaded) _buildBottomBar(context, document),
+        ])),
       ),
     );
   }
@@ -182,10 +178,7 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen> {
         padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 4),
         child: Row(
           children: [
-            IconButton(
-              icon: const Icon(Icons.arrow_back),
-              onPressed: () => context.pop(),
-            ),
+            _backButton,
             Expanded(
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
@@ -195,6 +188,7 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen> {
                     document.title,
                     style: const TextStyle(
                       fontSize: 14,
+                      color: Colors.white,
                       fontWeight: FontWeight.w600,
                     ),
                     maxLines: 1,
@@ -205,7 +199,7 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen> {
                       'Page $_currentPage of $_totalPages',
                       style: TextStyle(
                         fontSize: 12,
-                        color: AppColors.textSecondary,
+                        color: Colors.white70,
                       ),
                     ),
                 ],
@@ -219,8 +213,11 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen> {
               icon: const Icon(Icons.chat_bubble_outline),
               tooltip: 'Chat about this document',
               onPressed: () {
-                context.push(
-                    '/document/${widget.documentId}/chat');
+                if (widget.fromChat && context.canPop()) {
+                  _back();
+                  return;
+                }
+                context.push('/document/${widget.documentId}/chat');
               },
             ),
           ],

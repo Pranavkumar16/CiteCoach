@@ -1,3 +1,6 @@
+import '../../thinkly/optional_search.dart';
+import '../../thinkly/memory.dart';
+import '../../../core/performance.dart';
 import '../../thinkly/access.dart';
 import '../../thinkly/plan.dart';
 import '../../setup/presentation/splash_screen.dart';
@@ -70,8 +73,19 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
       appBar: AppBar(title: const Text('Settings'), centerTitle: false),
       body: ListView(
         children: [
+          SwitchListTile(
+            title: const Text('Optional internet search'),
+            subtitle: Text(searchEnabled ? 'Open your browser from Ask after reviewing the text. Normal chat stays offline.' : 'Chat works offline. Turn this on to show Search online in Ask.'),
+            value: searchEnabled,
+            onChanged:(value) async {
+              final ok=await Plan.prefs.setBool(searchKey,value);
+              if(!mounted)return;
+              setState((){});
+              if(!ok && context.mounted) ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content:Text('Could not save search preference.')));
+            },
+          ),
           ListTile(leading:const Icon(Icons.fingerprint),title:const Text("Privacy and alerts"),subtitle:const Text("App lock and notification checks"),onTap:()=>deviceSettings(context)),
-          ListTile(leading:const Icon(Icons.workspace_premium_outlined),title:const Text('Thinkly Pro'),subtitle:const Text('Usage and lifetime access'),onTap:()=>Plan.show(context)),
+          ListTile(leading:const Icon(Icons.workspace_premium_outlined),title:const Text('Thinkly Pro'),subtitle:const Text('Free limits and one-time upgrade'),onTap:()=>Plan.show(context)),
           ListTile(
               leading: const Icon(Icons.play_circle_outline),
               title: const Text('Watch introduction'),
@@ -281,7 +295,15 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
           const Divider(height: 1),
 
           // ========== ABOUT ==========
+          _buildSectionHeader('Personalisation'),
+          _buildTile(icon:Icons.person_outline,title:'Memory',subtitle:'Choose what Thinkly remembers about you',onTap:()=>editMemory(context)),
           _buildSectionHeader('About'),
+          _buildTile(
+            icon: Icons.speed,
+            title: 'Offline performance',
+            subtitle: 'Check response times on this phone',
+            onTap: () => showDialog<void>(context:context,builder:(_)=>const PerformanceDialog()),
+          ),
           _buildTile(
             icon: Icons.info_outline,
             title: 'Thinkly',
@@ -471,8 +493,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
               Text('• Your conversations stay on your device'),
               SizedBox(height: 12),
               Text(
-                'The only network request Thinkly makes is the '
-                'initial offline AI download.',
+                'Model setup uses the internet. Optional online searches open in your browser with the text you approve.',
               ),
             ],
           ),

@@ -38,7 +38,7 @@ void main(){
  calls.clear();
  for(final state in [false,true]){
  done=state;
- await t.tap(find.text('Ask agent'));
+ await t.tap(find.text('Ask assistant'));
  await t.pumpAndSettle();
  expect(find.textContaining('Unrelated project'),findsNothing);
  expect(find.textContaining('Call Sam'),done?findsNothing:findsOneWidget);

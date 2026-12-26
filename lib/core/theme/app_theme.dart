@@ -15,12 +15,16 @@ abstract final class AppTheme {
       brightness: brightness,
       primary: ext.accentSolid,
       onPrimary: ext.isDark ? const Color(0xFF0B2A3B) : Colors.white,
+      primaryContainer:
+          ext.isDark ? const Color(0xFF123F3C) : const Color(0xFFD4F5EA),
+      onPrimaryContainer:
+          ext.isDark ? const Color(0xFFA3F6DB) : const Color(0xFF064F45),
       secondary: ext.accentEnd,
-      onSecondary: Colors.white,
+      onSecondary: ext.isDark ? ext.background : Colors.white,
       surface: ext.surface,
       onSurface: ext.textPrimary,
       error: ext.error,
-      onError: Colors.white,
+      onError: ext.isDark ? ext.background : Colors.white,
     );
 
     final shape =
@@ -120,7 +124,19 @@ abstract final class AppTheme {
       ),
       navigationBarTheme: NavigationBarThemeData(
         backgroundColor: ext.surfaceElevated,
-        indicatorColor: colorScheme.primaryContainer,
+        indicatorColor: colorScheme.primary,
+        iconTheme: WidgetStateProperty.resolveWith((states) => IconThemeData(
+            color: states.contains(WidgetState.selected)
+                ? colorScheme.onPrimary
+                : ext.textSecondary)),
+        labelTextStyle: WidgetStateProperty.resolveWith((states) {
+          final selected = states.contains(WidgetState.selected);
+          return TextStyle(
+              fontFamily: 'Lexend',
+              fontSize: 12,
+              fontWeight: selected ? FontWeight.w700 : FontWeight.w500,
+              color: selected ? ext.accentSolid : ext.textSecondary);
+        }),
         height: 72,
       ),
       bottomNavigationBarTheme: BottomNavigationBarThemeData(
@@ -138,6 +154,8 @@ abstract final class AppTheme {
       listTileTheme: ListTileThemeData(
         iconColor: ext.textSecondary,
         textColor: ext.textPrimary,
+        subtitleTextStyle: TextStyle(
+            fontFamily: 'Lexend', fontSize: 14, color: ext.textSecondary),
       ),
       switchTheme: SwitchThemeData(
         thumbColor: WidgetStateProperty.resolveWith((states) {

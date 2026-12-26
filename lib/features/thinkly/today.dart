@@ -182,7 +182,7 @@ class _Today extends State<Today> with WidgetsBindingObserver {
               await Plan.show(context);
               await load();
             },
-            child: Text(Plan.pro ? 'Pro' : 'Try Pro'),
+            child: Text(Plan.pro ? 'Pro' : 'View Pro'),
           ),
           IconButton(
             icon: const Icon(Icons.notifications_outlined),

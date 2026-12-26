@@ -1,3 +1,5 @@
+import '../../chat/data/rag_service.dart';
+import '../../../core/database/tables/question_cache_table.dart';
 import '../../thinkly/today.dart';
 import 'dart:async';
 
@@ -18,8 +20,9 @@ import '../domain/processing_state.dart';
 
 /// Provider for the processing state notifier.
 /// Use with a document ID to get the processing state for that document.
-final processingProvider = StateNotifierProvider.family<
-    ProcessingNotifier, ProcessingState, int>((ref, documentId) {
+final processingProvider =
+    StateNotifierProvider.family<ProcessingNotifier, ProcessingState, int>(
+        (ref, documentId) {
   final db = ref.watch(databaseProvider).maybeWhen(
         data: (db) => db,
         orElse: () => null,
@@ -36,6 +39,7 @@ final processingProvider = StateNotifierProvider.family<
     embeddingService: embeddingService,
     documentRepository: documentRepository,
     textExtractor: textExtractor,
+    rag: ref.read(ragServiceProvider),
   );
 });
 
@@ -43,6 +47,7 @@ final processingProvider = StateNotifierProvider.family<
 class ProcessingNotifier extends StateNotifier<ProcessingState> {
   ProcessingNotifier({
     required this.documentId,
+    this.rag,
     required Database? db,
     required PdfProcessor pdfProcessor,
     required EmbeddingService embeddingService,
@@ -56,6 +61,7 @@ class ProcessingNotifier extends StateNotifier<ProcessingState> {
         super(ProcessingState.initial(documentId));
 
   final int documentId;
+  final RagService? rag;
   final Database? _db;
   final PdfProcessor _pdfProcessor;
   final EmbeddingService _embeddingService;
@@ -81,7 +87,8 @@ class ProcessingNotifier extends StateNotifier<ProcessingState> {
     _isCancelled = false;
 
     try {
-      debugPrint('ProcessingNotifier: Starting processing for document $documentId');
+      debugPrint(
+          'ProcessingNotifier: Starting processing for document $documentId');
 
       // Get the document
       final document = await _documentRepository.getDocument(documentId);
@@ -91,7 +98,8 @@ class ProcessingNotifier extends StateNotifier<ProcessingState> {
       }
 
       // Update status to processing
-      await _documentRepository.updateStatus(documentId, DocumentStatus.processing);
+      await _documentRepository.updateStatus(
+          documentId, DocumentStatus.processing);
 
       // Step 1: Load PDF
       _reportProgress(state.copyWith(
@@ -132,7 +140,8 @@ class ProcessingNotifier extends StateNotifier<ProcessingState> {
         return false;
       }
 
-      debugPrint('ProcessingNotifier: Extracted ${extractionResult.pages.length} pages');
+      debugPrint(
+          'ProcessingNotifier: Extracted ${extractionResult.pages.length} pages');
 
       // Save extracted pages to database
       await _savePages(extractionResult.pages);
@@ -168,7 +177,8 @@ class ProcessingNotifier extends StateNotifier<ProcessingState> {
         return false;
       }
 
-      debugPrint('ProcessingNotifier: Created ${chunkingResult.chunks.length} chunks');
+      debugPrint(
+          'ProcessingNotifier: Created ${chunkingResult.chunks.length} chunks');
 
       // Save chunks to database
       await _saveChunks(chunkingResult.chunks);
@@ -207,7 +217,8 @@ class ProcessingNotifier extends StateNotifier<ProcessingState> {
         return false;
       }
 
-      debugPrint('ProcessingNotifier: Generated ${embeddingResult.embeddings.length} embeddings');
+      debugPrint(
+          'ProcessingNotifier: Generated ${embeddingResult.embeddings.length} embeddings');
 
       // Save embeddings to database
       await _saveEmbeddings(chunkingResult.chunks, embeddingResult.embeddings);
@@ -222,15 +233,22 @@ class ProcessingNotifier extends StateNotifier<ProcessingState> {
       if (_isCancelled) return false;
 
       // Mark document as ready
-      await _documentRepository.markReady(documentId, extractionResult.pageCount);
+      await _documentRepository.markReady(
+          documentId, extractionResult.pageCount);
 
-      try{await captureTasks(extractionResult.pages.values.join('\n'),source:'Documents');}catch(_){debugPrint('Task capture unavailable');}
+      try {
+        await captureTasks(extractionResult.pages.values.join('\n'),
+            source: 'Documents');
+      } catch (_) {
+        debugPrint('Task capture unavailable');
+      }
       // Complete
-      if (mounted && !_isCancelled) state = ProcessingState.completed(
-        documentId,
-        extractionResult.pageCount,
-        chunkingResult.chunks.length,
-      );
+      if (mounted && !_isCancelled)
+        state = ProcessingState.completed(
+          documentId,
+          extractionResult.pageCount,
+          chunkingResult.chunks.length,
+        );
 
       debugPrint('ProcessingNotifier: Processing complete!');
       return true;
@@ -285,6 +303,8 @@ class ProcessingNotifier extends StateNotifier<ProcessingState> {
     }
 
     await chunksTable.insertBatch(chunkRecords);
+    rag?.invalidateIndex(documentId);
+    await QuestionCacheTable(_db).deleteByDocumentId(documentId);
     debugPrint('ProcessingNotifier: Saved ${chunkRecords.length} chunks');
   }
 
@@ -314,7 +334,8 @@ class ProcessingNotifier extends StateNotifier<ProcessingState> {
   /// Set error state.
   Future<void> _setError(String message) async {
     await _documentRepository.setError(documentId, message);
-    if (mounted && !_isCancelled) state = ProcessingState.error(documentId, message);
+    if (mounted && !_isCancelled)
+      state = ProcessingState.error(documentId, message);
   }
 
   /// Cancel processing.

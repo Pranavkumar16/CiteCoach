@@ -1,3 +1,4 @@
+import '../../chat/data/rag_service.dart';
 import 'package:equatable/equatable.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -89,7 +90,8 @@ final libraryProvider =
     StateNotifierProvider<LibraryNotifier, LibraryState>((ref) {
   final repository = ref.watch(documentRepositoryProvider);
   final importService = ref.watch(pdfImportServiceProvider);
-  return LibraryNotifier(repository, importService);
+  return LibraryNotifier(repository, importService,
+      onDelete: (id) => ref.read(ragServiceProvider).invalidateIndex(id));
 });
 
 /// Provider for just the document list.
@@ -109,13 +111,14 @@ final isLibraryEmptyProvider = Provider<bool>((ref) {
 
 /// State notifier for managing the document library.
 class LibraryNotifier extends StateNotifier<LibraryState> {
-  LibraryNotifier(this._repository, this._importService)
+  LibraryNotifier(this._repository, this._importService, {this.onDelete})
       : super(const LibraryState()) {
     loadDocuments();
   }
 
   final DocumentRepository _repository;
   final PdfImportService _importService;
+  final void Function(int)? onDelete;
 
   /// Load all documents from the repository.
   Future<void> loadDocuments() async {
@@ -220,6 +223,7 @@ class LibraryNotifier extends StateNotifier<LibraryState> {
   Future<bool> deleteDocument(int documentId) async {
     try {
       final success = await _repository.deleteDocument(documentId);
+      if (success) onDelete?.call(documentId);
       if (success) {
         await loadDocuments();
       }

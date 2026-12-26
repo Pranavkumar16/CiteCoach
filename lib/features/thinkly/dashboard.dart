@@ -1,94 +1,56 @@
+import '../../core/theme/task_tone.dart';
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 import 'package:intl/intl.dart';
+import 'package:flutter/services.dart';
 import 'automation.dart';
 import 'plan.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import '../chat/data/llm_service.dart';
+import '../setup/providers/setup_provider.dart';
+import 'study.dart';
 import 'today.dart';
 import 'listen.dart';
 import 'access.dart';
 
-const tabs16 = ['/home', '/ask', '/scan', '/agents', '/library'];
+const tabs16 = ['/home', '/study', '/agents', '/library'];
 
 class Dock16 extends StatelessWidget {
   final int index;
   const Dock16(this.index, {super.key});
   @override
   Widget build(BuildContext c) => NavigationBar(
-    height: 68,
-    elevation: 0,
-    backgroundColor: Colors.transparent,
-    surfaceTintColor: Colors.transparent,
-    selectedIndex: index,
-    onDestinationSelected: (i) {
-      if (i != index) c.go(tabs16[i]);
-    },
-    destinations: const [
-      NavigationDestination(
-        icon: Icon(Icons.home_outlined),
-        selectedIcon: Icon(Icons.home_rounded),
-        label: 'Home',
-      ),
-      NavigationDestination(
-        icon: Icon(Icons.chat_bubble_outline_rounded),
-        label: 'Chat',
-      ),
-      NavigationDestination(
-        icon: Icon(Icons.document_scanner_outlined),
-        label: 'Scan',
-      ),
-      NavigationDestination(
-        icon: Icon(Icons.auto_awesome_outlined),
-        label: 'Agents',
-      ),
-      NavigationDestination(
-        icon: Icon(Icons.auto_stories_outlined),
-        label: 'Library',
-      ),
-    ],
-  );
-}
-
-class Sunrise extends CustomPainter {
-  const Sunrise();
-  @override
-  void paint(Canvas canvas, Size size) {
-    final w = size.width, h = size.height;
-    final center = Offset(.81 * w, h * .37);
-    canvas.drawCircle(
-      center,
-      w * .16,
-      Paint()
-        ..shader = const RadialGradient(
-          colors: [Color(0x77ffe1b6), Color(0x00ffffff)],
-        ).createShader(Rect.fromCircle(center: center, radius: w * .16)),
-    );
-    canvas.drawCircle(
-      center,
-      w * .062,
-      Paint()..color = const Color(0xffffe2ad),
-    );
-    for (final (i, color) in const [
-      0x554cebd1,
-      0x9940cebc,
-      0x99349c9c,
-      0xcc105977,
-      0xff103951,
-    ].indexed) {
-      final y = h * (.48 + i * .095);
-      final x = w * (.72 + i * .04);
-      final path = Path()
-        ..moveTo(w, h)
-        ..lineTo(w, y - h * .18)
-        ..cubicTo(x, y - h * .22, w * .69, y + h * .35, w * .38, y + h * .23)
-        ..quadraticBezierTo(w * .17, y + h * .14, 0, y + h * .3)
-        ..lineTo(0, h)
-        ..close();
-      canvas.drawPath(path, Paint()..color = Color(color));
-    }
-  }
-
-  @override
-  bool shouldRepaint(Sunrise oldDelegate) => false;
+        height: 68,
+        elevation: 0,
+        backgroundColor: Colors.transparent,
+        surfaceTintColor: Colors.transparent,
+        selectedIndex: index,
+        onDestinationSelected: (i) {
+          if (i != index) {
+            HapticFeedback.selectionClick();
+            c.go(tabs16[i]);
+          }
+        },
+        destinations: const [
+          NavigationDestination(
+            icon: Icon(Icons.home_outlined),
+            selectedIcon: Icon(Icons.home_rounded),
+            label: 'Home',
+          ),
+          NavigationDestination(
+            icon: Icon(Icons.school_outlined),
+            label: 'Study',
+          ),
+          NavigationDestination(
+            icon: Icon(Icons.hub_outlined),
+            label: 'Agents',
+          ),
+          NavigationDestination(
+            icon: Icon(Icons.auto_stories_outlined),
+            label: 'Library',
+          ),
+        ],
+      );
 }
 
 class Dashboard extends StatefulWidget {
@@ -98,7 +60,7 @@ class Dashboard extends StatefulWidget {
 }
 
 class _Dashboard extends State<Dashboard> with WidgetsBindingObserver {
-  List<Entry> open = [], agents = [];
+  List<Entry> open = [];
   int changes = 0;
   bool error = false;
   @override
@@ -106,6 +68,12 @@ class _Dashboard extends State<Dashboard> with WidgetsBindingObserver {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
     load();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      final container = ProviderScope.containerOf(context, listen: false);
+      if (container.read(setupProvider).isModelDownloaded)
+        container.read(llmServiceProvider).initialize();
+    });
   }
 
   @override
@@ -122,13 +90,13 @@ class _Dashboard extends State<Dashboard> with WidgetsBindingObserver {
   Future<void> load() async {
     try {
       final t = await tracked();
-      final a = await configs();
+
       int rank(Entry e) => e['due'] == 0 ? 9007199254740991 : e['due'] as int;
       if (mounted)
         setState(() {
           open = t.where((e) => e['done'] != true).toList()
             ..sort((x, y) => rank(x).compareTo(rank(y)));
-          agents = a.where(running).toList();
+
           changes = reviews().length;
           error = false;
         });
@@ -187,17 +155,6 @@ class _Dashboard extends State<Dashboard> with WidgetsBindingObserver {
 
   @override
   Widget build(BuildContext c) {
-    final scheme = Theme.of(c).colorScheme;
-    final now = DateTime.now();
-    final urgent = open.where((e) {
-      final due = e['due'] as int;
-      return due > 0 && due < now.millisecondsSinceEpoch;
-    }).length;
-    final greeting = now.hour < 12
-        ? 'Good morning'
-        : now.hour < 18
-        ? 'Good afternoon'
-        : 'Good evening';
     final title = Theme.of(
       c,
     ).textTheme.titleLarge?.copyWith(fontWeight: FontWeight.bold);
@@ -233,185 +190,99 @@ class _Dashboard extends State<Dashboard> with WidgetsBindingObserver {
                   ),
                 ],
               ),
-              const SizedBox(height: 14),
-              Semantics(
-                button: true,
-                label: 'Open Today',
-                child: GestureDetector(
-                  onTap: showTasks,
-                  child: Container(
-                    clipBehavior: Clip.antiAlias,
-                    decoration: BoxDecoration(
-                      borderRadius: BorderRadius.circular(28),
-                      gradient: const LinearGradient(
-                        colors: [
-                          Color(0xff102f50),
-                          Color(0xff006c74),
-                          Color(0xff29ae9a),
-                        ],
-                        stops: [0, .63, 1],
-                      ),
-                    ),
-                    child: CustomPaint(
-                      painter: const Sunrise(),
-                      child: Padding(
-                        padding: const EdgeInsets.fromLTRB(20, 21, 18, 20),
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Text(
-                              DateFormat(
-                                'EEEE, d MMM',
-                              ).format(now).toUpperCase(),
-                              style: const TextStyle(
-                                color: Colors.white,
-                                fontSize: 11,
-                                letterSpacing: 1.5,
-                                fontWeight: FontWeight.w600,
-                              ),
-                            ),
-                            const SizedBox(height: 8),
-                            FractionallySizedBox(
-                              widthFactor: .76,
-                              child: FittedBox(
-                                fit: BoxFit.scaleDown,
-                                alignment: Alignment.centerLeft,
-                                child: Text(
-                                  greeting,
-                                  style: const TextStyle(
-                                    color: Colors.white,
-                                    fontSize: 27,
-                                    fontWeight: FontWeight.w600,
-                                    letterSpacing: -.8,
-                                  ),
-                                ),
-                              ),
-                            ),
-                            const SizedBox(height: 26),
-                            if (!error && (urgent > 0 || changes > 0))
-                              Padding(
-                                padding: const EdgeInsets.only(bottom: 10),
-                                child: Wrap(
-                                  spacing: 8,
-                                  runSpacing: 6,
-                                  children: [
-                                    for (final item in [
-                                      if (urgent > 0) '$urgent overdue',
-                                      if (changes > 0) '$changes to review',
-                                    ])
-                                      DecoratedBox(
-                                        decoration: BoxDecoration(
-                                          color: const Color(0xaa102f50),
-                                          borderRadius: BorderRadius.circular(
-                                            18,
-                                          ),
-                                        ),
-                                        child: Padding(
-                                          padding: const EdgeInsets.symmetric(
-                                            horizontal: 11,
-                                            vertical: 6,
-                                          ),
-                                          child: Text(
-                                            item,
-                                            style: const TextStyle(
-                                              color: Colors.white,
-                                              fontWeight: FontWeight.w600,
-                                              fontSize: 12,
-                                            ),
-                                          ),
-                                        ),
-                                      ),
-                                  ],
-                                ),
-                              ),
-                            Row(
-                              children: [
-                                Expanded(
-                                  child: Text(
-                                    error
-                                        ? 'Open Today'
-                                        : open.isEmpty
-                                        ? 'Plan your day'
-                                        : '${open.length} open task${open.length == 1 ? "" : "s"}',
-                                    style: const TextStyle(
-                                      color: Colors.white,
-                                      fontWeight: FontWeight.w600,
-                                    ),
-                                  ),
-                                ),
-                                const Icon(
-                                  Icons.arrow_forward_rounded,
-                                  color: Colors.white,
-                                ),
-                              ],
-                            ),
-                          ],
-                        ),
-                      ),
-                    ),
-                  ),
-                ),
-              ),
+              const SizedBox(height: 22),
+              Text('What can I help with?',
+                  style: Theme.of(c).textTheme.headlineMedium?.copyWith(
+                      fontWeight: FontWeight.w700, letterSpacing: -.6)),
               const SizedBox(height: 16),
-              Row(
-                children: [
-                  for (final (i, icon, label) in [
-                    (0, Icons.add_rounded, 'Add note'),
-                    (1, Icons.graphic_eq_rounded, 'Record'),
-                    (2, Icons.school_outlined, 'Learn'),
-                  ])
-                    Expanded(
-                      child: Padding(
-                        padding: const EdgeInsets.symmetric(horizontal: 3),
-                        child: TextButton(
-                          style: TextButton.styleFrom(
-                            padding: const EdgeInsets.symmetric(
-                              vertical: 14,
-                              horizontal: 4,
-                            ),
-                            backgroundColor: scheme.surfaceContainerLow,
-                            shape: RoundedRectangleBorder(
-                              side: BorderSide(color: scheme.outlineVariant),
-                              borderRadius: BorderRadius.circular(20),
-                            ),
-                          ),
-                          onPressed: () async {
-                            if (i == 0) {
-                              await showTasks();
-                            } else if (i == 1) {
-                              await dictate(
-                                c,
-                                agent: 'You are a meeting assistant.',
-                              );
-                              if (mounted) await load();
-                            } else {
-                              c.push('/learn');
-                            }
-                          },
-                          child: Column(
-                            children: [
-                              CircleAvatar(
-                                backgroundColor: scheme.primary.withValues(
-                                  alpha: .09,
-                                ),
-                                child: Icon(icon, color: scheme.primary),
-                              ),
-                              const SizedBox(height: 6),
-                              Text(
-                                label,
-                                textAlign: TextAlign.center,
-                                style: TextStyle(
-                                  color: scheme.onSurface,
-                                  fontWeight: FontWeight.w600,
-                                ),
-                              ),
-                            ],
-                          ),
-                        ),
-                      ),
+              Material(
+                  color: const Color(0xff102F50),
+                  clipBehavior: Clip.antiAlias,
+                  borderRadius: BorderRadius.circular(26),
+                  child: Ink(
+                      decoration: const BoxDecoration(
+                          gradient: LinearGradient(colors: [
+                        Color(0xff102F50),
+                        Color(0xff075269),
+                        Color(0xff00695F)
+                      ])),
+                      child: InkWell(
+                          onTap: () => c.push('/ask'),
+                          child: const Padding(
+                              padding: EdgeInsets.fromLTRB(18, 23, 16, 23),
+                              child: Row(children: [
+                                Icon(Icons.auto_awesome_rounded,
+                                    color: Color(0xff98f7ce)),
+                                SizedBox(width: 12),
+                                Expanded(
+                                    child: Text('Ask a question',
+                                        style: TextStyle(
+                                            fontSize: 18,
+                                            fontWeight: FontWeight.w600,
+                                            color: Colors.white))),
+                                Icon(Icons.arrow_forward_rounded,
+                                    color: Colors.white)
+                              ]))))),
+              const SizedBox(height: 14),
+              LayoutBuilder(builder: (ctx, b) {
+                final width = (b.maxWidth - 12) / 2;
+                return Wrap(spacing: 12, runSpacing: 12, children: [
+                  for (final item
+                      in <(IconData, String, TaskTone, VoidCallback)>[
+                    (
+                      Icons.subject_rounded,
+                      'Summarise a document',
+                      TaskTone.document,
+                      () => c.push('/scan?goal=summary')
                     ),
-                ],
-              ),
+                    (
+                      Icons.graphic_eq_rounded,
+                      'Turn a meeting into tasks',
+                      TaskTone.meeting,
+                      () async {
+                        await dictate(c, agent: 'You are a meeting assistant.');
+                        if (mounted) await load();
+                      }
+                    ),
+                    (
+                      Icons.school_outlined,
+                      'Study & Practise',
+                      TaskTone.learning,
+                      () => c.go('/study')
+                    ),
+                    (
+                      Icons.document_scanner_outlined,
+                      'Scan notes',
+                      TaskTone.notes,
+                      () => c.push('/scan')
+                    ),
+                  ])
+                    SizedBox(
+                        width: width,
+                        child: HomeAction(item.$1, item.$2, item.$3, item.$4))
+                ]);
+              }),
+              if (savedLessons().isNotEmpty) ...[
+                const SizedBox(height: 20),
+                ListTile(
+                    shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(20)),
+                    tileColor: Theme.of(c).colorScheme.surfaceContainerLow,
+                    leading: const Icon(Icons.bookmark_outline),
+                    title: const Text('Continue studying'),
+                    subtitle: Text(savedLessons().first.title,
+                        maxLines: 1, overflow: TextOverflow.ellipsis),
+                    trailing: const Icon(Icons.arrow_forward),
+                    onTap: () => c.go('/study')),
+              ],
+              const SizedBox(height: 18),
+              ListTile(
+                  contentPadding: EdgeInsets.zero,
+                  leading: const Icon(Icons.notifications_none_rounded),
+                  title: const Text('Task reminders'),
+                  subtitle: const Text('Add a note or set a reminder'),
+                  trailing: const Icon(Icons.chevron_right),
+                  onTap: showTasks),
               if (error)
                 TextButton(onPressed: load, child: const Text('Refresh')),
               if (changes > 0)
@@ -420,62 +291,66 @@ class _Dashboard extends State<Dashboard> with WidgetsBindingObserver {
                   title: Text('$changes for review'),
                   onTap: showTasks,
                 ),
-              Row(
-                children: [
-                  Expanded(child: Text('Up next', style: title)),
-                  TextButton(
-                    onPressed: showTasks,
-                    child: const Text('See all'),
-                  ),
-                ],
-              ),
-              if (open.isEmpty)
-                Card(
-                  elevation: 0,
-                  color: scheme.surfaceContainerLow,
-                  child: ListTile(
-                    leading: const Icon(Icons.task_alt_rounded),
-                    title: Text(error ? 'Open Today' : 'No open tasks'),
-                    subtitle: Text(
-                      error
-                          ? 'Check your reminders'
-                          : 'Add a note to track your next step.',
+              if (open.isNotEmpty)
+                Row(
+                  children: [
+                    Expanded(child: Text('Up next', style: title)),
+                    TextButton(
+                      onPressed: showTasks,
+                      child: const Text('See all'),
                     ),
-                    trailing: const Icon(Icons.add),
-                    onTap: showTasks,
-                  ),
+                  ],
                 ),
               for (final e in open.take(3)) task(e),
-              const Divider(height: 26),
-              ListTile(
-                contentPadding: EdgeInsets.zero,
-                leading: Icon(
-                  Icons.notifications_none_rounded,
-                  color: scheme.primary,
-                ),
-                title: const Text('Task reminders'),
-                subtitle: const Text('Review notes and follow-ups'),
-                trailing: const Icon(Icons.chevron_right),
-                onTap: showTasks,
-              ),
-              ListTile(
-                contentPadding: EdgeInsets.zero,
-                leading: const Icon(Icons.hub_outlined),
-                title: Text(
-                  agents.isEmpty ? 'Create an agent' : agents.first['name'],
-                ),
-                subtitle: Text(
-                  agents.isEmpty
-                      ? 'Set a goal'
-                      : '${agents.first["mode"]} · ${agents.first["space"]}',
-                ),
-                onTap: () => c.go('/agents'),
-                trailing: const Icon(Icons.chevron_right),
-              ),
             ],
           ),
         ),
       ),
     );
+  }
+}
+
+class HomeAction extends StatelessWidget {
+  const HomeAction(this.icon, this.title, this.tint, this.onTap, {super.key});
+  final IconData icon;
+  final String title;
+  final TaskTone tint;
+  final VoidCallback onTap;
+  @override
+  Widget build(BuildContext context) {
+    final colors = Theme.of(context).colorScheme;
+    return Material(
+        color: tint.fill(colors.brightness),
+        clipBehavior: Clip.antiAlias,
+        shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(22),
+            side: BorderSide(
+                color: tint.ink(colors.brightness).withValues(alpha: .14))),
+        child: InkWell(
+            onTap: onTap,
+            child: Padding(
+                padding: const EdgeInsets.all(14),
+                child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Row(children: [
+                        tint.badge(context, icon, onTint: true),
+                        const Spacer(),
+                        Icon(Icons.north_east,
+                            size: 16, color: tint.ink(colors.brightness))
+                      ]),
+                      const SizedBox(height: 12),
+                      ConstrainedBox(
+                          constraints: BoxConstraints(
+                              minHeight:
+                                  MediaQuery.textScalerOf(context).scale(16) *
+                                      2.6),
+                          child: Text(title,
+                              style: TextStyle(
+                                  fontSize: 16,
+                                  height: 1.25,
+                                  fontWeight: FontWeight.w600,
+                                  color: colors.onSurface))),
+                    ]))));
   }
 }

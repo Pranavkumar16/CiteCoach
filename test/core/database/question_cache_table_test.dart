@@ -87,10 +87,27 @@ void main() {
       );
 
       // All these variations should find the same cached answer
-      expect(await cacheTable.lookup(testDocumentId, 'What is ATP?'), isNotNull);
+      expect(
+          await cacheTable.lookup(testDocumentId, 'What is ATP?'), isNotNull);
       expect(await cacheTable.lookup(testDocumentId, 'what is atp'), isNotNull);
       expect(await cacheTable.lookup(testDocumentId, 'WHAT IS ATP'), isNotNull);
-      expect(await cacheTable.lookup(testDocumentId, '  What is ATP??  '), isNotNull);
+      expect(await cacheTable.lookup(testDocumentId, '  What is ATP??  '),
+          isNotNull);
+    });
+
+    test('legacy cache collisions keep the right original answer', () async {
+      for (final question in ['3.5?', '35?', 'నీరు?', 'पानी?']) {
+        await cacheTable.insert(QuestionCacheRecord(
+            documentId: testDocumentId,
+            questionOriginal: question,
+            questionNormalized: question.contains('3') ? '35' : '',
+            answer: 'Answer for $question'));
+      }
+      for (final question in ['3.5?', '35?', 'నీరు?', 'पानी?']) {
+        expect((await cacheTable.lookup(testDocumentId, question))?.answer,
+            'Answer for $question');
+      }
+      expect(await cacheTable.lookup(testDocumentId, '3-5?'), isNull);
     });
 
     test('lookup returns null for non-existent question', () async {
@@ -122,7 +139,7 @@ void main() {
       // Third lookup
       cached = await cacheTable.lookup(testDocumentId, 'What is ATP?');
       expect(cached, isNotNull);
-      
+
       // Verify total hits via stats
       final stats = await cacheTable.getStats(testDocumentId);
       expect(stats.totalHits, equals(3));

@@ -164,35 +164,40 @@ class QuestionCacheTable {
   Future<QuestionCacheRecord?> lookup(int documentId, String question) async {
     final normalizedQuestion = normalizeQuestion(question);
 
-    final results = await _db.query(
-      tableName,
-      where: 'document_id = ? AND question_normalized = ?',
-      whereArgs: [documentId, normalizedQuestion],
-      limit: 1,
-    );
-
-    if (results.isEmpty) return null;
-
-    final entry = QuestionCacheRecord.fromMap(results.first);
-
-    // Check if expired
-    if (entry.isExpired) {
-      await delete(entry.id!);
-      return null;
+    // Look up the new key first, then the old key for pre-upgrade rows.
+    // Recheck the original question because the legacy key removed numbers'
+    // punctuation, operators and non-Latin letters.
+    final legacy = question
+        .toLowerCase()
+        .replaceAll(RegExp(r'[^\w\s]'), '')
+        .replaceAll(RegExp(r'\s+'), ' ')
+        .trim();
+    for (final key in {normalizedQuestion, legacy}) {
+      final rows = await _db.query(tableName,
+          where: 'document_id = ? AND question_normalized = ?',
+          whereArgs: [documentId, key],
+          orderBy: 'id DESC');
+      for (final row in rows) {
+        final entry = QuestionCacheRecord.fromMap(row);
+        if (normalizeQuestion(entry.questionOriginal) != normalizedQuestion)
+          continue;
+        if (entry.isExpired) {
+          await delete(entry.id!);
+          continue;
+        }
+        await _recordHit(entry.id!);
+        return entry;
+      }
     }
-
-    // Update hit count and last hit timestamp
-    await _recordHit(entry.id!);
-
-    return entry;
+    return null;
   }
 
   /// Normalize a question for fuzzy matching.
-  /// Converts to lowercase, removes punctuation, trims whitespace.
+  /// Keep numbers, operators and non-Latin text distinct.
   static String normalizeQuestion(String question) {
     return question
         .toLowerCase()
-        .replaceAll(RegExp(r'[^\w\s]'), '') // Remove punctuation
+        .replaceFirst(RegExp(r'[?？]+\s*$'), '')
         .replaceAll(RegExp(r'\s+'), ' ') // Normalize whitespace
         .trim();
   }

@@ -1,3 +1,4 @@
+import 'help_tools.dart';
 import 'task_answers.dart';
 import '../../core/services/storage_service.dart';
 import 'dart:convert';
@@ -89,13 +90,12 @@ class _AgentPage extends ConsumerState<AgentPage> {
           .toList();
       partner = partners.any((p) => p['id'] == a['partner']) ? a['partner'] : 0;
       next = a['next'] ?? 0;
-      mine = tasks
-          .where((r) => r['agentId'] == id || r['partner'] == id)
-          .toList();
+      mine =
+          tasks.where((r) => r['agentId'] == id || r['partner'] == id).toList();
       reports = (a['reports'] as List? ?? []).cast<Entry>().reversed.toList();
       setState(() => ready = true);
     } catch (_) {
-      inform('Could not load this agent. Go back and reopen it.');
+      inform('Could not load this assistant. Go back and reopen it.');
     }
   }
 
@@ -173,7 +173,7 @@ class _AgentPage extends ConsumerState<AgentPage> {
           await loadTasksOnly();
           if (!mounted) return;
           answer = request.answer(mine, DateTime.now());
-          message = 'From this agent’s tasks';
+          message = 'From this assistant’s tasks';
           return;
         }
       }
@@ -185,7 +185,7 @@ class _AgentPage extends ConsumerState<AgentPage> {
       } else if (op == 'remember') {
         await remember(id, note.text.trim(), 'You');
         note.clear();
-        message = 'Saved in agent memory.';
+        message = 'Saved for this assistant.';
       } else if (op == 'track') {
         final n = await dispatchNotes(
           note.text,
@@ -196,10 +196,10 @@ class _AgentPage extends ConsumerState<AgentPage> {
         message = n == -2
             ? 'Possible completion. Review it in Today.'
             : n < 0
-            ? 'Free slots full. Review remaining tasks in Today.'
-            : n == 0
-            ? 'No new commitments found.'
-            : 'Tracked $n new tasks.';
+                ? 'Free slots full. Review remaining tasks in Today.'
+                : n == 0
+                    ? 'No new commitments found.'
+                    : 'Tracked $n new tasks.';
       } else {
         if (!ref.read(setupProvider).isModelDownloaded) {
           inform(
@@ -222,18 +222,16 @@ class _AgentPage extends ConsumerState<AgentPage> {
         }
         lastPrompt = null;
         lastReply = null;
-        final result = await ref
-            .read(llmServiceProvider)
-            .askResult(
-              prompt,
-              onToken: (part) {
-                if (mounted)
-                  setState(() {
-                    message = '';
-                    answer += part;
-                  });
-              },
-            );
+        final result = await ref.read(llmServiceProvider).askResult(
+          prompt,
+          onToken: (part) {
+            if (mounted)
+              setState(() {
+                message = '';
+                answer += part;
+              });
+          },
+        );
         if (!mounted) return;
         answer = result.error ?? result.response;
         if (result.isSuccess && caching) {
@@ -253,17 +251,17 @@ class _AgentPage extends ConsumerState<AgentPage> {
   }
 
   String stamp(int t) => DateFormat(
-    'EEE d MMM · h:mm a',
-  ).format(DateTime.fromMillisecondsSinceEpoch(t));
+        'EEE d MMM · h:mm a',
+      ).format(DateTime.fromMillisecondsSinceEpoch(t));
   Widget heading(String s) => Padding(
-    padding: const EdgeInsets.only(top: 18, bottom: 10),
-    child: Text(
-      s,
-      style: Theme.of(
-        context,
-      ).textTheme.titleMedium?.copyWith(fontWeight: FontWeight.bold),
-    ),
-  );
+        padding: const EdgeInsets.only(top: 18, bottom: 10),
+        child: Text(
+          s,
+          style: Theme.of(
+            context,
+          ).textTheme.titleMedium?.copyWith(fontWeight: FontWeight.bold),
+        ),
+      );
   @override
   Widget build(BuildContext c) {
     final facts = memory(id);
@@ -325,17 +323,16 @@ class _AgentPage extends ConsumerState<AgentPage> {
                       initiallyExpanded: !enabled,
                       maintainState: true,
                       leading: const Icon(Icons.tune_rounded),
-                      title: const Text('Agent settings'),
-                      subtitle: Text(enabled ? mode : 'Paused'),
+                      title: const Text('Assistant settings'),
+                      subtitle: Text(enabled ? modeLabel(mode) : 'Paused'),
                       childrenPadding: const EdgeInsets.fromLTRB(16, 4, 16, 16),
                       children: [
                         SwitchListTile(
                           contentPadding: EdgeInsets.zero,
                           value: enabled,
-                          onChanged: busy
-                              ? null
-                              : (v) => setState(() => enabled = v),
-                          title: const Text('Agent enabled'),
+                          onChanged:
+                              busy ? null : (v) => setState(() => enabled = v),
+                          title: const Text('Assistant enabled'),
                           subtitle: const Text(
                             'Pausing stops new checks. Existing task alerts stay on.',
                           ),
@@ -345,11 +342,10 @@ class _AgentPage extends ConsumerState<AgentPage> {
                           maxLines: 3,
                           maxLength: 350,
                           decoration: const InputDecoration(
-                            labelText: 'Agent goal',
+                            labelText: 'What should the assistant do?',
                             border: OutlineInputBorder(),
                           ),
                         ),
-
                         heading('How should I work?'),
                         for (final m in [
                           'Assistant',
@@ -361,18 +357,17 @@ class _AgentPage extends ConsumerState<AgentPage> {
                             value: m,
                             groupValue: mode,
                             onChanged: (v) => setState(() => mode = v!),
-                            title: Text(m),
+                            title: Text(modeLabel(m)),
                             subtitle: Text(
                               m == 'Assistant'
                                   ? 'Run when asked.'
                                   : m == 'Proactive'
-                                  ? 'Suggest actions for review in Today.'
-                                  : 'Track new tasks and follow up. Ask before marking work complete.',
+                                      ? 'Suggest actions for review in Today.'
+                                      : 'Track new tasks and follow up. Ask before marking work complete.',
                             ),
                           ),
                         if (mode != 'Assistant') ...[
                           heading('Sources'),
-
                           Wrap(
                             spacing: 6,
                             children: [
@@ -463,7 +458,7 @@ class _AgentPage extends ConsumerState<AgentPage> {
                               heading('Collaborate'),
                               if (partners.isEmpty)
                                 const Text(
-                                  'Enable another Proactive or Autonomous agent in this Space to share newly tracked tasks.',
+                                  'To share new tasks, turn on task suggestions or tracking for another assistant in this folder.',
                                 ),
                               if (partners.isNotEmpty)
                                 DropdownButton<int>(
@@ -472,7 +467,8 @@ class _AgentPage extends ConsumerState<AgentPage> {
                                   items: [
                                     const DropdownMenuItem(
                                       value: 0,
-                                      child: Text('Keep tasks with this agent'),
+                                      child: Text(
+                                          'Keep tasks with this assistant'),
                                     ),
                                     for (final p in partners)
                                       DropdownMenuItem(
@@ -499,7 +495,7 @@ class _AgentPage extends ConsumerState<AgentPage> {
                         ),
                         FilledButton(
                           onPressed: busy ? null : () => run('save'),
-                          child: const Text('Save agent settings'),
+                          child: const Text('Save assistant settings'),
                         ),
                       ],
                     ),
@@ -514,7 +510,7 @@ class _AgentPage extends ConsumerState<AgentPage> {
                       ),
                     ),
                   if (enabled) ...[
-                    heading('Work with this agent'),
+                    heading('Work with this assistant'),
                     TextField(
                       enabled: !busy,
                       controller: note,
@@ -534,27 +530,24 @@ class _AgentPage extends ConsumerState<AgentPage> {
                                   final s = await dictate(c);
                                   if (mounted && s != null)
                                     setState(
-                                      () => note.text = s.characters
-                                          .take(1400)
-                                          .toString(),
+                                      () => note.text =
+                                          s.characters.take(1400).toString(),
                                     );
                                 },
                         ),
                       ),
                     ),
-
                     Wrap(
                       spacing: 8,
                       children: [
                         for (final item in [
                           ('track', 'Track actions'),
-                          ('ask', 'Ask agent'),
+                          ('ask', 'Ask assistant'),
                           if (retain) ('remember', 'Remember'),
                           ('report', 'Run report now'),
                         ])
                           OutlinedButton(
-                            onPressed:
-                                busy ||
+                            onPressed: busy ||
                                     (note.text.trim().isEmpty &&
                                         item.$1 != 'report')
                                 ? null
@@ -648,41 +641,11 @@ String agentContext(
   bool retain, {
   String query = '',
 }) {
-  final words =
-      RegExp(
-        r'[a-z0-9]{3,}',
-      ).allMatches(query.toLowerCase()).map((m) => m[0]!).toSet()..removeAll({
-        'the',
-        'and',
-        'this',
-        'that',
-        'for',
-        'you',
-        'what',
-        'are',
-        'please',
-        'how',
-        'can',
-      });
   final rows = [
     if (retain)
       for (final f in memory(id)) 'Fact: ${f["text"]}',
     for (final t in tasks)
       '${t["done"] == true ? "Done" : "Open"} · ${t["title"]}',
   ];
-  int score(String line) =>
-      words.where(line.toLowerCase().contains).length * 4 +
-      (line.startsWith('Done') ? 0 : 1);
-  final ranked = rows.indexed.toList()
-    ..sort((a, b) {
-      final delta = score(b.$2) - score(a.$2);
-      return delta != 0 ? delta : a.$1 - b.$1;
-    });
-  return ranked
-      .take(12)
-      .map((r) => r.$2)
-      .join('\n')
-      .characters
-      .take(900)
-      .toString();
+  return rankContext(rows, query).join('\n').characters.take(900).toString();
 }

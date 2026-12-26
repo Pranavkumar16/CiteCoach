@@ -1,3 +1,4 @@
+import '../../reader/presentation/reader_navigation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
@@ -17,7 +18,8 @@ class DocumentReadyScreen extends ConsumerStatefulWidget {
   final int documentId;
 
   @override
-  ConsumerState<DocumentReadyScreen> createState() => _DocumentReadyScreenState();
+  ConsumerState<DocumentReadyScreen> createState() =>
+      _DocumentReadyScreenState();
 }
 
 class _DocumentReadyScreenState extends ConsumerState<DocumentReadyScreen>
@@ -63,32 +65,34 @@ class _DocumentReadyScreenState extends ConsumerState<DocumentReadyScreen>
   Widget build(BuildContext context) {
     final documentAsync = ref.watch(documentProvider(widget.documentId));
 
-    return Scaffold(
-      backgroundColor: AppColors.backgroundPrimary,
-      body: SafeArea(
-        child: Padding(
-          padding: const EdgeInsets.all(AppDimensions.spacingXl),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              const Spacer(),
-              _buildCelebration(context),
-              const SizedBox(height: AppDimensions.spacing3xl),
-              FadeTransition(
-                opacity: _fadeAnimation,
-                child: _buildDocumentInfo(context, documentAsync),
+    return ReaderNavigation(
+        fallback: AppRoutes.library,
+        child: Scaffold(
+          backgroundColor: AppColors.backgroundPrimary,
+          body: SafeArea(
+            child: Padding(
+              padding: const EdgeInsets.all(AppDimensions.spacingXl),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  const Spacer(),
+                  _buildCelebration(context),
+                  const SizedBox(height: AppDimensions.spacing3xl),
+                  FadeTransition(
+                    opacity: _fadeAnimation,
+                    child: _buildDocumentInfo(context, documentAsync),
+                  ),
+                  const Spacer(),
+                  FadeTransition(
+                    opacity: _fadeAnimation,
+                    child: _buildActions(context),
+                  ),
+                  const SizedBox(height: AppDimensions.spacingMd),
+                ],
               ),
-              const Spacer(),
-              FadeTransition(
-                opacity: _fadeAnimation,
-                child: _buildActions(context),
-              ),
-              const SizedBox(height: AppDimensions.spacingMd),
-            ],
+            ),
           ),
-        ),
-      ),
-    );
+        ));
   }
 
   Widget _buildCelebration(BuildContext context) {
@@ -142,7 +146,7 @@ class _DocumentReadyScreenState extends ConsumerState<DocumentReadyScreen>
     return documentAsync.when(
       data: (document) {
         if (document == null) return const SizedBox.shrink();
-        
+
         return Container(
           padding: const EdgeInsets.all(AppDimensions.spacingMd),
           decoration: BoxDecoration(
@@ -256,7 +260,7 @@ class _InfoChip extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final effectiveColor = color ?? AppColors.textSecondary;
-    
+
     return Row(
       mainAxisSize: MainAxisSize.min,
       children: [

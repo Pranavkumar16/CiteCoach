@@ -1,5 +1,4 @@
 import 'dart:async';
-import 'package:flutter/services.dart';
 import 'dart:io';
 
 import 'package:dio/dio.dart';
@@ -128,9 +127,9 @@ class ModelDownloader {
         final f=File('${dir.path}/models/${v.fileName}');
         if(await f.exists()&&await f.length()==v.sizeBytes)return v;
       }
-      final total=await const MethodChannel('com.citecoach/llm').invokeMethod<int>('deviceRam');
-      return choose(total??0);
-    }catch(_){return defaultVariant;}
+      // Keep existing packages. Prefer low latency for new installs.
+      return ModelVariant.compact;
+    }catch(_){return ModelVariant.compact;}
   }
   int _expected=modelSizeBytes;
 

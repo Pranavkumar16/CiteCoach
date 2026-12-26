@@ -7,11 +7,13 @@ class MainActivity : FlutterFragmentActivity() {
     private lateinit var llmPlugin: LlmPlugin
     private lateinit var device: DeviceAccess
     private lateinit var alerts: ReminderBridge
+    private var store: PlayStore? = null
     private var voice: LocalVoice? = null
     private var pages: PdfPages? = null
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
+        store = PlayStore(this, flutterEngine.dartExecutor.binaryMessenger)
         llmPlugin = LlmPlugin()
         llmPlugin.register(flutterEngine, this)
         device=DeviceAccess(this,flutterEngine.dartExecutor.binaryMessenger)
@@ -41,6 +43,7 @@ class MainActivity : FlutterFragmentActivity() {
     }
     override fun onResume(){
         super.onResume()
+        store?.resume()
         if(::device.isInitialized)device.resume()
         if(::alerts.isInitialized)alerts.retryDue()
     }
@@ -50,6 +53,7 @@ class MainActivity : FlutterFragmentActivity() {
         super.onPause()
     }
     override fun onDestroy() {
+        store?.close()
         voice?.close()
         pages?.close()
         if(::llmPlugin.isInitialized) llmPlugin.dispose()

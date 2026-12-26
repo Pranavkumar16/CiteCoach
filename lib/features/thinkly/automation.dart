@@ -4,6 +4,13 @@ import 'actions.dart';
 import 'plan.dart';
 import 'insights.dart';
 
+String modeLabel(String mode) => switch(mode) {
+  'Assistant' => 'Only when I ask',
+  'Proactive' => 'Suggest tasks',
+  'Autonomous' => 'Track tasks automatically',
+  _ => mode,
+};
+
 typedef Entry = Map<String,dynamic>;
 const eventTypes=['Meetings','Notes','Documents','Shares'];
 Future<List<Entry>> configs()async{

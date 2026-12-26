@@ -117,13 +117,14 @@ class _PaperState extends State<PaperScreen> {
         ),
         const SizedBox(height: 16),
         DropdownButtonFormField<Topic>(
+          isExpanded: true,
           initialValue: topic,
           decoration: const InputDecoration(labelText: 'Topic'),
           items: [
             for (final t in Topic.values)
               DropdownMenuItem(
                 value: t,
-                child: Text(t.name[0].toUpperCase() + t.name.substring(1)),
+                child: Text(t.name[0].toUpperCase() + t.name.substring(1), overflow: TextOverflow.ellipsis),
               ),
           ],
           onChanged: (v) => setState(() {

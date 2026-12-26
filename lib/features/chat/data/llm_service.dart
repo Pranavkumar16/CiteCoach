@@ -1,3 +1,4 @@
+import '../../../core/performance.dart';
 import 'dart:async';
 import 'dart:io';
 
@@ -10,9 +11,10 @@ import 'package:path_provider/path_provider.dart'
 import '../../setup/data/model_downloader.dart';
 import '../domain/chat_message.dart';
 import 'rag_service.dart';
+import 'chat_window.dart';
 
 final llmServiceProvider = Provider<LlmService>((ref) {
-  final service=LlmService();
+  final service = LlmService();
   ref.onDispose(service.dispose);
   return service;
 });
@@ -75,17 +77,25 @@ class LlmService {
   /// Initialize the LLM model via platform channel.
   Future<bool>? _loading;
   Timer? _idle;
-  void _releaseLater(){
+  void _releaseLater() {
     _idle?.cancel();
-    if(!_isModelLoaded || _pendingResponse!=null)return;
-    _idle=Timer(const Duration(minutes:3),(){
-      if(_pendingResponse!=null||_loading!=null||!_isModelLoaded)return;
-      _isModelLoaded=false;
-      unawaited(_channel.invokeMethod<bool>('unloadModel').then<void>((_){}).catchError((_){}));
+    if (!_isModelLoaded || _pendingResponse != null) return;
+    _idle = Timer(const Duration(minutes: 3), () {
+      if (_pendingResponse != null || _loading != null || !_isModelLoaded)
+        return;
+      _isModelLoaded = false;
+      unawaited(_channel
+          .invokeMethod<bool>('unloadModel')
+          .then<void>((_) {})
+          .catchError((_) {}));
     });
   }
+
   Future<bool> initialize() {
-    if (_isModelLoaded) return Future.value(true);
+    if (_isModelLoaded) {
+      _releaseLater();
+      return Future.value(true);
+    }
     return _loading ??= _loadOnce().whenComplete(() {
       _loading = null;
       _releaseLater();
@@ -105,11 +115,13 @@ class LlmService {
         return false;
       }
 
+      final loadTimer = Stopwatch()..start();
       final result = await _channel.invokeMethod<bool>('loadModel', {
         'modelPath': modelPath,
       });
 
       _isModelLoaded = result == true;
+      if (_isModelLoaded) Performance.loadMs=loadTimer.elapsedMilliseconds;
       debugPrint('LlmService: Model loaded: $_isModelLoaded');
       return _isModelLoaded;
     } on PlatformException catch (e) {
@@ -162,25 +174,33 @@ class LlmService {
   }
 
   Future<String> askOffline(String question, {StreamCallback? onToken}) async {
-    final result=await askResult(question,onToken:onToken);
-    return result.error??result.response;
+    final result = await askResult(question, onToken: onToken);
+    return result.error ?? result.response;
   }
 
-  Future<GenerationResult> askResult(String question,{StreamCallback? onToken}) async {
-    final prompt =
-        '<|im_start|>system\nYou are Thinkly. Answer briefly and accurately. Say when uncertain.<|im_end|>\n'
-        '<|im_start|>user\n${question.replaceAll("<|", "")}\n/no_think<|im_end|>\n'
-        '<|im_start|>assistant\n<think>\n\n</think>\n\n';
-    return _run(prompt, const [], onToken);
+  Future<GenerationResult> askResult(String question,
+          {StreamCallback? onToken, bool quick = false}) =>
+      askChat(ChatWindow(), question, onToken: onToken, quick: quick);
+
+  Future<GenerationResult> askChat(ChatWindow window, String question,
+      {StreamCallback? onToken, bool quick = false}) async {
+    final result =
+        await _run(window.prompt(question), const [], onToken, quick: quick);
+    if (result.isSuccess) window.remember(question, result.response);
+    return result;
   }
 
   Future<GenerationResult> _run(
-      String prompt, List<Citation> sources, StreamCallback? onToken) async {
+      String prompt, List<Citation> sources, StreamCallback? onToken,
+      {bool quick = false}) async {
     if (_pendingResponse != null) {
       return GenerationResult.error(
         'Another answer is still running. Please wait.',
       );
     }
+    final timer = Stopwatch()..start();
+    final warm = _isModelLoaded;
+    int? first;
     final requestId = ++_requestId;
     if (!_isModelLoaded) {
       final initialized = await initialize().timeout(
@@ -220,6 +240,7 @@ class LlmService {
               completer.completeError(token.substring(7));
             }
           } else {
+            if (first == null && token.trim().isNotEmpty) first=timer.elapsedMilliseconds;
             responseBuffer.write(token);
             onToken?.call(token);
           }
@@ -239,8 +260,8 @@ class LlmService {
       // Start generation via MethodChannel
       final start = _channel.invokeMethod('startGeneration', {
         'prompt': prompt,
-        'maxTokens': maxOutputTokens,
-        'temperature': temperature,
+        'maxTokens': quick ? 80 : maxOutputTokens,
+        'temperature': quick ? 0.0 : temperature,
         'topP': topP,
         'repeatPenalty': 1.1,
       });
@@ -254,6 +275,8 @@ class LlmService {
       // Wait for generation to complete
       final responseText = await completer.future.timeout(_generationTimeout);
 
+      if (requestId != _requestId)
+        return GenerationResult.error("Answer stopped.");
       // Clean up stream
       await _streamSubscription?.cancel();
       _streamSubscription = null;
@@ -266,6 +289,9 @@ class LlmService {
 
       // Parse citations from response and clean up
       final parsed = _parseResponse(responseText, sources);
+      if (first!=null && parsed.cleanedText.isNotEmpty) {
+        Performance.record(sources.isEmpty ? 'AI' : 'Document AI', first!,timer.elapsedMilliseconds,warm);
+      }
 
       return GenerationResult(
         response: parsed.cleanedText,
@@ -335,23 +361,22 @@ class LlmService {
     );
     final recentHistory =
         history.length > 2 ? history.sublist(history.length - 2) : history;
-    final followUp = RegExp(
-            r'\b(it|its|that|they|them|their|those|these|he|she|his|her|also|more|another|else|above|previous|same)\b|^(and |why|how about|what about)',
-            caseSensitive: false)
-        .hasMatch(query.trim());
+    // Keep evidence before changing dialogue so the native KV prefix can match.
+    String safe(String value) => value.replaceAll(RegExp(r'<+\|'), '');
+    buffer.writeln('--- DOCUMENT EXCERPTS ---');
+    buffer.writeln(safe(context));
+    buffer.writeln('--- END EXCERPTS ---');
+    final followUp = RagService.isFollowUp(query);
     if (recentHistory.isNotEmpty && followUp) {
       buffer.writeln('Previous conversation (context only):');
       for (final msg in recentHistory) {
         final text = msg.content.length > 200
             ? msg.content.substring(0, 200)
             : msg.content;
-        buffer.writeln('${msg.isUser ? "Question" : "Answer"}: $text');
+        buffer.writeln('${msg.isUser ? "Question" : "Answer"}: ${safe(text)}');
       }
     }
-    buffer.writeln('--- DOCUMENT EXCERPTS ---');
-    buffer.writeln(context);
-    buffer.writeln('--- END EXCERPTS ---');
-    buffer.writeln('Question: $query');
+    buffer.writeln('Question: ${safe(query)}');
     if (RegExp(r'\b(veg|vegetarian)\b', caseSensitive: false).hasMatch(query))
       buffer.writeln(
           'Quote only explicit vegetarian labels. Never treat non-veg as veg.');

@@ -1,3 +1,4 @@
+import 'core/performance.dart';
 import 'features/thinkly/plan.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/foundation.dart';
@@ -14,6 +15,7 @@ import 'core/theme/theme_provider.dart';
 /// CiteCoach is an offline document intelligence app that provides
 /// evidence-based answers with citations from your PDFs.
 void main() async {
+  final startup = Stopwatch()..start();
   // Ensure Flutter bindings are initialized
   WidgetsFlutterBinding.ensureInitialized();
 
@@ -31,7 +33,11 @@ void main() async {
   // Eagerly initialize SharedPreferences so the theme provider is ready.
   final prefs = await SharedPreferences.getInstance();
   Plan.init(prefs);
+  Plan.connect();
 
+  WidgetsBinding.instance.addPostFrameCallback((_) {
+    Performance.launchMs=startup.elapsedMilliseconds;
+  });
   // Run the app with Riverpod provider scope
   runApp(
     ProviderScope(

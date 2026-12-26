@@ -1,4 +1,6 @@
 #include <jni.h>
+#include <sched.h>
+#include <unistd.h>
 #include <string>
 #include <vector>
 #include <atomic>
@@ -98,8 +100,16 @@ Java_com_citecoach_citecoach_LlmPlugin_nativeCreateContext(
 
     auto ctx_params = llama_context_default_params();
     ctx_params.n_ctx = context_size;
-    ctx_params.n_threads = 4;  // Use 4 threads for mobile
-    ctx_params.n_threads_batch = 4;
+    // Respect Android CPU restrictions and leave capacity for UI work.
+    cpu_set_t mask;
+    CPU_ZERO(&mask);
+    int available = sched_getaffinity(0, sizeof(mask), &mask) == 0
+        ? CPU_COUNT(&mask) : static_cast<int>(sysconf(_SC_NPROCESSORS_ONLN));
+    if (available < 1) available = 4;
+    ctx_params.n_threads = std::clamp(available - 1, 1, 4);
+    ctx_params.n_threads_batch = std::clamp(available - 1, 1, 6);
+    LOGI("CPU count=%d, decoding=%d, prompt=%d", available,
+         ctx_params.n_threads, ctx_params.n_threads_batch);
     ctx_params.n_batch = 128;
     ctx_params.n_ubatch = 32;
 
@@ -111,6 +121,22 @@ Java_com_citecoach_citecoach_LlmPlugin_nativeCreateContext(
 
     last_ctx = nullptr;
     previous.clear();
+    // Prefill only the public quick-reply prefix on the existing inference executor.
+    // nativeGenerate checks every token before reuse, including template changes.
+    const std::string prefix = "<|im_start|>system\nYou are Thinkly. Answer briefly and accurately. Say when uncertain.<|im_end|>\n<|im_start|>user\nQuestion:";
+    std::vector<llama_token> initial(128);
+    const int n = llama_tokenize(llama_model_get_vocab(model), prefix.c_str(),
+        static_cast<int>(prefix.size()), initial.data(), 128, true, true);
+    if (n > 0 && n < context_size) {
+        auto batch = llama_batch_get_one(initial.data(), n);
+        if (llama_decode(ctx, batch) == 0) {
+            llama_synchronize(ctx);
+            previous.assign(initial.begin(), initial.begin() + n);
+            last_ctx = ctx;
+        } else {
+            llama_memory_clear(llama_get_memory(ctx), true);
+        }
+    }
     LOGI("Context created (size=%d)", context_size);
     return reinterpret_cast<jlong>(ctx);
 }
@@ -189,6 +215,7 @@ Java_com_citecoach_citecoach_LlmPlugin_nativeGenerate(
         reuse = 0;
     }
 
+    LOGI("Prompt evaluation: %d new tokens, %d reused", n_tokens - reuse, reuse);
     // Process prompt in batches
     llama_batch batch = llama_batch_init(128, 0, 1);
 
@@ -210,14 +237,22 @@ Java_com_citecoach_citecoach_LlmPlugin_nativeGenerate(
     }
 
     previous = tokens;
+    previous.reserve(n_tokens + max_tokens);
     last_ctx = ctx;
     // Set up sampler
     auto *smpl = llama_sampler_chain_init(llama_sampler_chain_default_params());
-    llama_sampler_chain_add(smpl, llama_sampler_init_temp(temperature));
-    llama_sampler_chain_add(smpl, llama_sampler_init_top_p(top_p, 1));
-    llama_sampler_chain_add(smpl, llama_sampler_init_penalties(
-        64, repeat_penalty, 0.0f, 0.0f));
-    llama_sampler_chain_add(smpl, llama_sampler_init_dist(42));
+    if (temperature <= 0.0f) {
+        // Fast replies avoid full-vocabulary sorting and random sampling.
+        llama_sampler_chain_add(smpl, llama_sampler_init_penalties(
+            64, repeat_penalty, 0.0f, 0.0f));
+        llama_sampler_chain_add(smpl, llama_sampler_init_greedy());
+    } else {
+        llama_sampler_chain_add(smpl, llama_sampler_init_temp(temperature));
+        llama_sampler_chain_add(smpl, llama_sampler_init_top_p(top_p, 1));
+        llama_sampler_chain_add(smpl, llama_sampler_init_penalties(
+            64, repeat_penalty, 0.0f, 0.0f));
+        llama_sampler_chain_add(smpl, llama_sampler_init_dist(42));
+    }
 
     // Generate tokens
     std::vector<char> piece(256);
@@ -261,8 +296,11 @@ Java_com_citecoach_citecoach_LlmPlugin_nativeGenerate(
         if (llama_decode(ctx, batch) != 0) {
             last_ctx = nullptr;
             LOGE("Failed to decode generated token");
+            inference_error(env, "Could not finish the answer.");
             break;
         }
+        // Only record tokens that the context actually decoded.
+        previous.push_back(new_token);
     }
 
     if (!env->ExceptionCheck() && !stop_requested.load()) emit(utf8.append({}, true));

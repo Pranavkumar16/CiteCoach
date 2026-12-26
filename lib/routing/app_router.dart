@@ -1,3 +1,5 @@
+import '../features/thinkly/study.dart';
+import '../features/thinkly/agents_home.dart';
 import '../features/thinkly/dashboard.dart';
 import '../features/thinkly/spaces.dart';
 import '../features/thinkly/access.dart';
@@ -10,7 +12,6 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
-import '../core/constants/constants.dart';
 import '../features/chat/presentation/chat_screen.dart';
 import '../features/compare/presentation/compare_screen.dart';
 import '../features/home/presentation/home_screen.dart';
@@ -144,9 +145,15 @@ GoRouter createRouter(Ref ref) {
             builder: (context, state) => const Dashboard(),
           ),
           GoRoute(
-              path: '/scan', builder: (context, state) => const ScanScreen()),
+            path: '/scan',
+            builder: (context, state) => ScanScreen(
+              summary: state.uri.queryParameters['goal'] == 'summary',
+            ),
+          ),
           GoRoute(path: '/ask', builder: (_, __) => const AskScreen()),
-          GoRoute(path: '/agents', builder: (_, __) => const Spaces()),
+          GoRoute(path: '/study', builder: (_, __) => const StudyHub()),
+          GoRoute(path: '/agents', builder: (_, __) => const AgentsHome()),
+          GoRoute(path: '/agent-files', builder: (_, __) => const Spaces()),
           GoRoute(
             path: '/tools',
             builder: (context, state) => const HomeScreen(),
@@ -210,7 +217,7 @@ GoRouter createRouter(Ref ref) {
           final documentId = int.parse(state.pathParameters['id']!);
           final pageStr = state.uri.queryParameters['page'];
           final initialPage = pageStr != null ? int.tryParse(pageStr) : null;
-          return ReaderScreen(documentId: documentId, initialPage: initialPage);
+          return ReaderScreen(documentId: documentId, initialPage: initialPage, fromChat: state.extra == 'chat');
         },
       ),
       GoRoute(
@@ -261,26 +268,28 @@ class _MainShell extends ConsumerWidget {
     final location = GoRouterState.of(context).uri.path;
     if (!db.hasValue && location != '/scan' && location != '/settings') {
       return Scaffold(
-          body: Center(
-              child: db.hasError
-                  ? FilledButton(
-                      onPressed: () => ref.invalidate(databaseProvider),
-                      child: const Text('Retry opening local library'))
-                  : const CircularProgressIndicator()));
+        body: Center(
+          child: db.hasError
+              ? FilledButton(
+                  onPressed: () => ref.invalidate(databaseProvider),
+                  child: const Text('Retry opening local library'),
+                )
+              : const CircularProgressIndicator(),
+        ),
+      );
     }
     const paths = tabs16;
     final index = paths.indexOf(location);
     if (index < 0) return child;
     return Scaffold(
-        extendBody: false,
-        body: child,
-        bottomNavigationBar: SafeArea(
-            top: false,
-            minimum: const EdgeInsets.fromLTRB(12, 4, 12, 10),
-            child: LiquidGlass(
-                bar: true,
-                radius: 32,
-                child: Dock16(index))));
+      extendBody: false,
+      body: child,
+      bottomNavigationBar: SafeArea(
+        top: false,
+        minimum: const EdgeInsets.fromLTRB(12, 4, 12, 10),
+        child: LiquidGlass(bar: true, radius: 32, child: Dock16(index)),
+      ),
+    );
   }
 }
 
@@ -324,13 +333,13 @@ class _ErrorScreen extends StatelessWidget {
 
 /// Extension methods for easier navigation.
 extension GoRouterExtension on BuildContext {
-  void goToChat(String documentId) => go(AppRoutes.documentChat(documentId));
+  void goToChat(String documentId) => push(AppRoutes.documentChat(documentId));
 
   void goToReader(String documentId, {int? page}) {
     final uri = page != null
         ? '${AppRoutes.documentReader(documentId)}?page=$page'
         : AppRoutes.documentReader(documentId);
-    go(uri);
+    push(uri);
   }
 
   void goToProcessing(String documentId) =>

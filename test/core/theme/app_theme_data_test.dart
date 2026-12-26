@@ -16,11 +16,11 @@ void main() {
       expect(theme.isDark, isTrue);
     });
 
-    test('daylight theme keeps pearl surfaces and violet ink', () {
+    test('daylight theme keeps porcelain surfaces and navy ink', () {
       final theme = AppThemeData.daylight();
 
-      expect(theme.background, const Color(0xFFF1FAFA));
-      expect(theme.textPrimary, const Color(0xFF0B2A3B));
+      expect(theme.background, const Color(0xFFF7F8FC));
+      expect(theme.textPrimary, const Color(0xFF142840));
       expect(theme.isDark, isFalse);
     });
 
