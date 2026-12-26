@@ -1,3 +1,4 @@
+import 'web_page.dart';
 import 'optional_search.dart';
 import 'package:flutter/services.dart';
 import 'memory.dart';
@@ -52,6 +53,7 @@ class _AskState extends ConsumerState<AskScreen> {
                 ]));
     if (!mounted || clear != true || busy) return;
     setState(() {
+      page = null;
       messages.clear();
       window.clear();
       timing = '';
@@ -140,10 +142,19 @@ class _AskState extends ConsumerState<AskScreen> {
           );
       });
   String? previousContext;
+  WebPage? page;
   Future<void> openSearch() async {
     if (busy || !searchEnabled) return;
-    await Navigator.push<void>(
-        context, MaterialPageRoute(builder: (_) => OptionalSearch(field.text)));
+    final result = await Navigator.push<WebPage>(
+        context,
+        MaterialPageRoute(
+            builder: (_) => OptionalSearch(field.text, page: page)));
+    if (!mounted || result == null || !searchEnabled) return;
+    setState(() {
+      page = result;
+      if (field.text.trim().startsWith('https://')) field.clear();
+    });
+    inputFocus.requestFocus();
   }
 
   Future<void> send() async {
@@ -153,7 +164,8 @@ class _AskState extends ConsumerState<AskScreen> {
       window.clear();
       previousContext = LocalMemory.value;
     }
-    if (TaskTime.request(q)) {
+    final source = searchEnabled ? page : null;
+    if (source == null && TaskTime.request(q)) {
       await reminders(context, q);
       return;
     }
@@ -171,13 +183,13 @@ class _AskState extends ConsumerState<AskScreen> {
     });
     bottom();
     try {
-      final direct = instantAnswer(q);
+      final direct = source == null ? instantAnswer(q) : null;
       if (direct != null) {
         window.remember(q, direct);
         messages.add(('Thinkly', direct));
         return;
       }
-      final request = TaskLookup.parse(q);
+      final request = source == null ? TaskLookup.parse(q) : null;
       if (request != null) {
         final items = await tracked();
         if (mounted) {
@@ -195,7 +207,8 @@ class _AskState extends ConsumerState<AskScreen> {
         return;
       }
       var question = q;
-      if (RegExp(r'^plan my day[.!?]?$', caseSensitive: false).hasMatch(q)) {
+      if (source == null &&
+          RegExp(r'^plan my day[.!?]?$', caseSensitive: false).hasMatch(q)) {
         final tasks = await tracked();
         if (!mounted) return;
         if (!tasks.any((t) => t['done'] != true)) {
@@ -214,16 +227,18 @@ class _AskState extends ConsumerState<AskScreen> {
       if (!mounted) return;
       setState(() => generating = true);
       final reply = await ref.read(llmServiceProvider).askChat(
-        window,
-        ReplyPolicy.prompt(
-            question,
-            '',
-            [
-              if (widget.instruction != null) widget.instruction!,
-              if (LocalMemory.prompt.isNotEmpty) LocalMemory.prompt,
-              if (style.isNotEmpty) style
-            ].join(' '),
-            quick),
+        source == null ? window : ChatWindow(),
+        source != null
+            ? source.prompt(q)
+            : ReplyPolicy.prompt(
+                question,
+                '',
+                [
+                  if (widget.instruction != null) widget.instruction!,
+                  if (LocalMemory.prompt.isNotEmpty) LocalMemory.prompt,
+                  if (style.isNotEmpty) style
+                ].join(' '),
+                quick),
         quick: quick,
         onToken: (s) {
           if (!mounted) return;
@@ -237,7 +252,9 @@ class _AskState extends ConsumerState<AskScreen> {
         messages.add((
           'Thinkly',
           reply.isSuccess
-              ? reply.response
+              ? (source == null
+                  ? reply.response
+                  : "${reply.response}\n\nSource · ${source.uri.host}${source.uri.path}")
               : draft.trim().isEmpty
                   ? (reply.error ?? 'Answer interrupted.')
                   : '${draft.trimRight()}\n\n[Incomplete reply]'
@@ -308,7 +325,7 @@ class _AskState extends ConsumerState<AskScreen> {
           ),
           if (searchEnabled)
             IconButton(
-                tooltip: 'Search online',
+                tooltip: 'Read website',
                 icon: const Icon(Icons.travel_explore),
                 onPressed: busy ? null : openSearch),
           PopupMenuButton<String>(
@@ -317,7 +334,10 @@ class _AskState extends ConsumerState<AskScreen> {
               if (value == 'reminders') reminders(context);
               if (value == 'settings') {
                 await context.push('/settings');
-                if (mounted) setState(() {});
+                if (mounted)
+                  setState(() {
+                    if (!searchEnabled) page = null;
+                  });
               }
               if (value == 'clear') clearChat();
             },
@@ -333,12 +353,25 @@ class _AskState extends ConsumerState<AskScreen> {
       body: SafeArea(
         child: Column(
           children: [
+            if (page != null && searchEnabled)
+              ListTile(
+                  leading: const Icon(Icons.language),
+                  title: Text(page!.title,
+                      maxLines: 1, overflow: TextOverflow.ellipsis),
+                  subtitle: Text('Asking about ${page!.uri.host} · View text',
+                      maxLines: 1, overflow: TextOverflow.ellipsis),
+                  onTap: busy ? null : openSearch,
+                  trailing: IconButton(
+                      tooltip: 'Remove page',
+                      onPressed:
+                          busy ? null : () => setState(() => page = null),
+                      icon: const Icon(Icons.close))),
             Expanded(
               child: ListView(
                 controller: scroll,
                 padding: const EdgeInsets.all(20),
                 children: [
-                  if (messages.isEmpty) ...[
+                  if (messages.isEmpty && page == null) ...[
                     const SizedBox(height: 6),
                     Text(
                       widget.role ?? 'Ask a question',

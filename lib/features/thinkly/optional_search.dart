@@ -1,87 +1,113 @@
 import 'package:flutter/material.dart';
-import 'package:url_launcher/url_launcher.dart';
 import 'plan.dart';
+import 'web_page.dart';
 
-const searchKey = 'ask.onlineSearch';
+const searchKey = 'ask.websiteReading';
 bool get searchEnabled => Plan.prefs.getBool(searchKey) ?? false;
 
 class OptionalSearch extends StatefulWidget {
-  const OptionalSearch(this.draft, {super.key});
+  const OptionalSearch(this.draft, {super.key, this.page});
   final String draft;
+  final WebPage? page;
   @override
   State<OptionalSearch> createState() => _OptionalSearchState();
 }
 
 class _OptionalSearchState extends State<OptionalSearch> {
-  late final input = TextEditingController(text: widget.draft);
-  String provider = 'DuckDuckGo';
-  bool launching = false;
+  late final input = TextEditingController(
+      text: widget.page?.uri.toString() ??
+          (widget.draft.trim().startsWith('https://')
+              ? widget.draft.trim()
+              : ''));
+  late WebPage? page = widget.page;
+  final reader = PageReader();
+  bool loading = false;
   String? error;
+
   @override
   void dispose() {
+    reader.cancel();
     input.dispose();
     super.dispose();
   }
 
-  Future<void> search() async {
-    final query = input.text.trim();
-    if (!searchEnabled || launching || query.isEmpty) return;
+  Future<void> read() async {
+    if (!searchEnabled || loading) return;
+    FocusScope.of(context).unfocus();
     setState(() {
-      launching = true;
+      loading = true;
       error = null;
+      page = null;
     });
     try {
-      final uri = provider == 'Google'
-          ? Uri.https('www.google.com', '/search', {'q': query})
-          : Uri.https('duckduckgo.com', '/', {'q': query});
-      if (!await launchUrl(uri, mode: LaunchMode.externalApplication))
-        throw StateError('Search unavailable');
-      if (mounted) Navigator.pop(context);
+      final result = await reader.read(input.text);
+      if (mounted && searchEnabled) page = result;
+    } on FormatException catch (e) {
+      error = e.message;
     } catch (_) {
+      error =
+          'Unable to read this page. Check your connection or try another public link.';
+    } finally {
       if (mounted)
         setState(() {
-          launching = false;
-          error =
-              'No compatible search app opened. Go back to continue offline.';
+          loading = false;
         });
     }
   }
 
   @override
   Widget build(BuildContext context) => Scaffold(
-      appBar: AppBar(title: const Text('Search online')),
+      appBar: AppBar(title: const Text('Read website')),
       body: SafeArea(
           child: ListView(padding: const EdgeInsets.all(18), children: [
         const Text(
-            'The selected search provider will receive the text below. Remove anything private. Thinkly adds no documents, memory or previous messages.'),
-        const SizedBox(height: 16),
-        DropdownButton<String>(
-            value: provider,
-            items: const [
-              DropdownMenuItem(value: 'DuckDuckGo', child: Text('DuckDuckGo')),
-              DropdownMenuItem(value: 'Google', child: Text('Google')),
-            ],
-            onChanged: (v) {
-              if (v != null) setState(() => provider = v);
-            }),
+            'Read one public page inside Thinkly. The site receives the URL and your IP address when you tap Read. Your questions and documents stay on this phone.'),
+        const SizedBox(height: 18),
         TextField(
             controller: input,
-            enabled: !launching,
-            maxLines: 5,
+            enabled: !loading,
+            keyboardType: TextInputType.url,
+            autocorrect: false,
+            enableSuggestions: false,
+            maxLength: 2048,
+            maxLines: 3,
             minLines: 1,
-            maxLength: 500,
-            decoration: const InputDecoration(labelText: 'Search text'),
-            onChanged: (_) => setState(() {})),
+            onChanged: (_) => setState(() {
+                  page = null;
+                  error = null;
+                }),
+            decoration: const InputDecoration(
+                labelText: 'Public website link',
+                hintText: 'https://example.org',
+                border: OutlineInputBorder())),
         FilledButton.icon(
-            icon: const Icon(Icons.open_in_new),
-            onPressed: launching || input.text.trim().isEmpty ? null : search,
-            label: const Text('Search in browser')),
-        TextButton(
-            onPressed: () => Navigator.pop(context),
-            child: const Text('Stay offline')),
-        if (error != null) Text(error!),
-        const SizedBox(height: 12),
-        const Text(
-            'Results open outside Thinkly. To discuss a result privately, copy a short passage and paste it into Ask.'),
+            onPressed: loading || input.text.trim().isEmpty ? null : read,
+            icon: const Icon(Icons.language),
+            label: Text(loading ? 'Reading…' : 'Read')),
+        if (loading) const LinearProgressIndicator(),
+        if (error != null)
+          Padding(
+              padding: const EdgeInsets.symmetric(vertical: 12),
+              child: Text(error!,
+                  style:
+                      TextStyle(color: Theme.of(context).colorScheme.error))),
+        if (page != null) ...[
+          const SizedBox(height: 20),
+          Text(page!.title, style: Theme.of(context).textTheme.titleLarge),
+          SelectableText(page!.uri.toString()),
+          const SizedBox(height: 12),
+          FilledButton.tonalIcon(
+              onPressed: () => Navigator.pop(context, page),
+              icon: const Icon(Icons.chat_bubble_outline),
+              label: const Text('Ask about this page')),
+          const SizedBox(height: 12),
+          const Text(
+              'Extracted text · up to 64 KB. Check important answers here.'),
+          const Divider(),
+          SelectableText(page!.text),
+        ] else
+          TextButton(
+              onPressed: () => Navigator.pop(context),
+              child: Text(loading ? 'Cancel' : 'Stay offline')),
       ])));
 }

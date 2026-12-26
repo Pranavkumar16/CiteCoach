@@ -54,7 +54,7 @@ class StorageService {
   /// Check if preferences are available.
   bool get isReady => _prefs != null;
 
-  static const _introSeen = 'intro.welcome.seen';
+  static const _introSeen = 'intro.tour.v1.seen';
   bool get hasSeenIntro => _prefs?.getBool(_introSeen) ?? false;
 
   Future<void> markIntroSeen() async {

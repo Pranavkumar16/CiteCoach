@@ -1,99 +1,67 @@
 import 'dart:async';
-import '../../../core/services/storage_service.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
-import 'package:video_player/video_player.dart';
-
+import '../../../core/services/storage_service.dart';
 import '../domain/setup_state.dart';
 import '../providers/setup_provider.dart';
-
-final introControllerProvider = Provider<VideoPlayerController Function()>(
-  (ref) => () => VideoPlayerController.asset('assets/video/welcome.mp4'),
-);
+import 'tour.dart';
 
 class SplashScreen extends ConsumerStatefulWidget {
   final bool replay;
   const SplashScreen({super.key, this.replay = false});
-
   @override
   ConsumerState<SplashScreen> createState() => _SplashScreenState();
 }
 
-class _SplashScreenState extends ConsumerState<SplashScreen> {
-  VideoPlayerController? _player;
-
-  bool _finished = false;
-  bool _ready = false;
-  bool _failed = false;
-  bool _muted = true;
-
+class _SplashScreenState extends ConsumerState<SplashScreen>
+    with SingleTickerProviderStateMixin, WidgetsBindingObserver {
+  late final clock = AnimationController(
+      vsync: this,
+      duration: ThinklyTour.duration,
+      animationBehavior: AnimationBehavior.preserve)
+    ..addStatusListener((s) {
+      if (s == AnimationStatus.completed) _finish();
+    });
+  bool finished = false, resume = false, scrubbing = false;
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (mounted) _start();
+      if (!mounted || finished) return;
+      if (!widget.replay && ref.read(storageServiceProvider).hasSeenIntro) {
+        _finish();
+      } else if (!MediaQuery.disableAnimationsOf(context)) {
+        clock.forward();
+      } else {
+        clock.value = 4 / 48;
+      }
     });
   }
 
-  Future<void> _start() async {
-    if (!widget.replay && ref.read(storageServiceProvider).hasSeenIntro) {
-      _finish();
-      return;
-    }
-    if (_failed) setState(() => _failed = false);
-    final video = ref.read(introControllerProvider)();
-    _player = video;
-    bool active() => mounted && !_finished && _player == video;
-    try {
-      await video.initialize().timeout(const Duration(seconds: 12));
-      if (!active()) return;
-      await video.setVolume(_muted ? 0 : 1);
-      if (!active()) return;
-      video.addListener(_checkPlayback);
-      setState(() => _ready = true);
-      await video.play();
-    } catch (_) {
-      if (active()) _fail();
-    }
-  }
-
-  void _fail() {
-    if (!mounted || _finished || _failed) return;
-    final video = _player;
-    video?.removeListener(_checkPlayback);
-    setState(() {
-      _player = null;
-      _ready = false;
-      _failed = true;
-    });
-    // A playback error can arrive inside a controller notification.
-    scheduleMicrotask(() => video?.dispose());
-  }
-
-  void _checkPlayback() {
-    final state = _player?.value;
-    if (state == null) return;
-    if (state.hasError) {
-      _fail();
-    } else if (state.isCompleted) {
-      _finish();
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed) {
+      if (resume && !finished) clock.forward();
+      resume = false;
+    } else if (clock.isAnimating) {
+      resume = true;
+      clock.stop();
     }
   }
 
   void _finish() {
-    if (!mounted || _finished) return;
-    _finished = true;
-
-    _player?.removeListener(_checkPlayback);
+    if (!mounted || finished) return;
+    finished = true;
+    clock.stop();
     if (widget.replay) {
       Navigator.pop(context);
       return;
     }
-    final storage = ref.read(storageServiceProvider);
-    if (!storage.hasSeenIntro) {
-      unawaited(storage.markIntroSeen().catchError((Object _) {}));
-    }
+    final store = ref.read(storageServiceProvider);
+    if (!store.hasSeenIntro)
+      unawaited(store.markIntroSeen().catchError((Object _) {}));
     final step = ref.read(setupProvider).currentStep;
     if (step == SetupStep.splash) {
       ref.read(setupProvider.notifier).completeSplash();
@@ -105,107 +73,72 @@ class _SplashScreenState extends ConsumerState<SplashScreen> {
 
   @override
   void dispose() {
-    _player?.removeListener(_checkPlayback);
-    _player?.dispose();
+    WidgetsBinding.instance.removeObserver(this);
+    clock.dispose();
     super.dispose();
   }
 
   @override
-  Widget build(BuildContext context) {
-    return Scaffold(
-      backgroundColor: const Color(0xffF3FCFC),
+  Widget build(BuildContext context) => Scaffold(
+      backgroundColor: ThinklyTour.ink,
       body: SafeArea(
-        child: Stack(
-          children: [
-            Center(
-              child: _ready
-                  ? Semantics(
-                      label:
-                          'Scan documents, ask questions, and study offline.',
-                      child: AspectRatio(
-                        aspectRatio: _player!.value.aspectRatio,
-                        child: VideoPlayer(_player!),
-                      ),
-                    )
-                  : _failed
-                      ? Column(mainAxisSize: MainAxisSize.min, children: [
-                          const Text('Couldn’t play the introduction.',
-                              style: TextStyle(color: Color(0xff073959))),
-                          const SizedBox(height: 16),
-                          FilledButton.icon(
-                              onPressed: _start,
-                              icon: const Icon(Icons.refresh),
-                              label: const Text('Retry')),
-                        ])
-                      : const Text(
-                          'Thinkly',
-                          style: TextStyle(
-                            color: Color(0xff073959),
-                            fontSize: 34,
-                            fontWeight: FontWeight.bold,
-                          ),
-                        ),
-            ),
-            if (_ready)
-              Positioned(
-                bottom: 5,
-                left: 12,
-                right: 12,
-                child: Row(
-                  children: [
-                    IconButton.filledTonal(
-                      tooltip: 'Play or pause',
+          child: Column(children: [
+        Expanded(
+            child: Center(
+                child: AspectRatio(
+                    aspectRatio: 9 / 16,
+                    child: AnimatedBuilder(
+                        animation: clock,
+                        builder: (_, __) {
+                          final time = clock.value * 48;
+                          final i = (time ~/ 6).clamp(0, 7);
+                          return Semantics(
+                              label:
+                                  '${ThinklyTour.titles[i]} ${ThinklyTour.notes[i]}',
+                              child: CustomPaint(painter: ThinklyTour(time)));
+                        })))),
+        AnimatedBuilder(
+            animation: clock,
+            builder: (_, __) => Row(children: [
+                  IconButton(
+                      color: Colors.white,
+                      tooltip: clock.isAnimating ? 'Pause' : 'Play',
+                      onPressed: () => setState(() {
+                            if (clock.isAnimating) {
+                              clock.stop();
+                            } else {
+                              clock.forward();
+                            }
+                          }),
                       icon: Icon(
-                        _player!.value.isPlaying
-                            ? Icons.pause
-                            : Icons.play_arrow,
-                      ),
-                      onPressed: () async {
-                        if (_player!.value.isPlaying) {
-                          await _player!.pause();
-                        } else {
-                          await _player!.play();
-                        }
-                        if (mounted) setState(() {});
-                      },
-                    ),
-                    Expanded(
-                      child: VideoProgressIndicator(
-                        _player!,
-                        allowScrubbing: true,
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-            if (_ready)
-              Positioned(
-                top: 8,
-                left: 12,
-                child: IconButton.filledTonal(
-                  tooltip: _muted ? 'Play music' : 'Mute music',
-                  icon: Icon(_muted ? Icons.volume_off : Icons.volume_up),
-                  onPressed: () {
-                    setState(() => _muted = !_muted);
-                    _player?.setVolume(_muted ? 0 : 1);
-                  },
-                ),
-              ),
-            Positioned(
-              top: 8,
-              right: 12,
-              child: TextButton(
-                style: TextButton.styleFrom(
-                  backgroundColor: const Color(0xffE6F8F5),
-                  foregroundColor: const Color(0xff085975),
-                ),
-                onPressed: _finish,
-                child: Text(widget.replay ? 'Close' : 'Skip'),
-              ),
-            ),
-          ],
-        ),
-      ),
-    );
-  }
+                          clock.isAnimating ? Icons.pause : Icons.play_arrow)),
+                  Expanded(
+                      child: Slider(
+                          activeColor: ThinklyTour.mint,
+                          inactiveColor: Colors.white24,
+                          value: clock.value,
+                          onChangeStart: (_) {
+                            scrubbing = clock.isAnimating;
+                            clock.stop();
+                          },
+                          onChanged: (v) =>
+                              clock.value = v.clamp(0, .99999).toDouble(),
+                          onChangeEnd: (v) {
+                            if (v == 1) {
+                              _finish();
+                            } else if (scrubbing && !finished) {
+                              clock.forward();
+                            }
+                          })),
+                  Text(
+                      '0:${(clock.value * 48).floor().toString().padLeft(2, '0')}',
+                      style:
+                          const TextStyle(color: Colors.white, fontSize: 12)),
+                  TextButton(
+                      onPressed: _finish,
+                      style: TextButton.styleFrom(
+                          foregroundColor: ThinklyTour.mint),
+                      child: Text(widget.replay ? 'Close' : 'Skip'))
+                ]))
+      ])));
 }

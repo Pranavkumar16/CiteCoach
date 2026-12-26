@@ -18,7 +18,7 @@ Create practice questions, save a reusable action for a recurring task or set a 
 
 **Choose when to go online**
 
-Ordinary chats run on your device. If you enable optional internet search, review your query before opening it in your browser. The search provider receives the text you approve. Check important AI answers against the source.
+Ordinary chats run on your device. Turn on Website reading to load a public HTTPS page inside Thinkly. When you tap Read, the site receives your request and IP address. Questions about the extracted text run on your phone. Check important AI answers against the source.
 
 **Free and Pro**
 
@@ -26,7 +26,7 @@ Free includes offline chat, five document imports and three practice papers per 
 
 Thinkly Pro is a one-time purchase with no subscription. Add Education and Personal spaces, more assistants, more saved actions and earlier reminders. Pro removes the plan limits on document imports, practice papers and active tasks. Device storage, supported file types and model limits still apply.
 
-Model setup, optional web searches and Google Play purchases or restoration need internet access.
+Model setup, optional website reading and Google Play purchases or restoration need internet access.
 
 ## First release notes
 

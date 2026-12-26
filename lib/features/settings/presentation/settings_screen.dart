@@ -74,8 +74,8 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
       body: ListView(
         children: [
           SwitchListTile(
-            title: const Text('Optional internet search'),
-            subtitle: Text(searchEnabled ? 'Open your browser from Ask after reviewing the text. Normal chat stays offline.' : 'Chat works offline. Turn this on to show Search online in Ask.'),
+            title: const Text('Website reading'),
+            subtitle: Text(searchEnabled ? 'Tap the globe in Ask to read a public page inside Thinkly. Only Read connects to the site.' : 'Off by default. Turn on to read public links in Ask.'),
             value: searchEnabled,
             onChanged:(value) async {
               final ok=await Plan.prefs.setBool(searchKey,value);
@@ -89,7 +89,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
           ListTile(
               leading: const Icon(Icons.play_circle_outline),
               title: const Text('Watch introduction'),
-              subtitle: const Text('Meet Thinkly and your agents · 50 sec'),
+              subtitle: const Text('Meet Thinkly and your agents · 48 sec'),
               trailing: const Icon(Icons.chevron_right),
               onTap: () => Navigator.push(
                   context,
@@ -493,7 +493,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
               Text('• Your conversations stay on your device'),
               SizedBox(height: 12),
               Text(
-                'Model setup uses the internet. Optional online searches open in your browser with the text you approve.',
+                'Model setup uses the internet. Website reading is optional. When you tap Read, the site receives your request and IP address. Questions stay on your phone.',
               ),
             ],
           ),

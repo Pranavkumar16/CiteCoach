@@ -286,7 +286,7 @@ class Plan {
                     ],
                     const SizedBox(height: 16),
                     const Text(
-                        'Both plans run on your phone after model setup. Optional browser searches use the internet. Device storage and file limits still apply.'),
+                        'Both plans run on your phone after model setup. Optional website requests use the internet. Device storage and file limits still apply.'),
                     const SizedBox(height: 12),
                     OutlinedButton(
                         onPressed: () => Navigator.pop(ctx),

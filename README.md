@@ -1,6 +1,6 @@
 # Thinkly
 
-Android app for offline chat, document questions, practice papers, reminders and saved actions. The launcher shows Thinkly. The public release version is 1.0.0 with Android version code 25.
+Android app for offline chat, document questions, practice papers, reminders and saved actions. The launcher shows Thinkly. The public release version is 1.0.0 with Android version code 26.
 
 ## Google Play
 
