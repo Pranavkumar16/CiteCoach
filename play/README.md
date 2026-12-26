@@ -1,6 +1,6 @@
 # Thinkly Android release 1.0.0
 
-The launcher label is Thinkly. The internal build code is 27. This source uses the proposed Google Play package com.thinkly.offline. Confirm it is available before the first upload. The standalone testing APK has a separate application ID, com.thinkly.offline.separate. Keep it installed if it contains data you need. Play installations will start with separate storage.
+The launcher label is Thinkly. The internal build code is 28. This source uses the proposed Google Play package com.thinkly.offline. Confirm it is available before the first upload. The standalone testing APK has a separate application ID, com.thinkly.offline.separate. Keep it installed if it contains data you need. Play installations will start with separate storage.
 
 ## Product setup
 

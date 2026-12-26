@@ -1,3 +1,4 @@
+import 'web_context.dart';
 import 'web_lookup.dart';
 import 'web_page.dart';
 import 'optional_search.dart';
@@ -55,6 +56,7 @@ class _AskState extends ConsumerState<AskScreen> {
     if (!mounted || clear != true || busy) return;
     setState(() {
       page = null;
+      webContext.clear();
       messages.clear();
       window.clear();
       timing = '';
@@ -152,12 +154,14 @@ class _AskState extends ConsumerState<AskScreen> {
             builder: (_) => OptionalSearch(field.text, page: page)));
     if (!mounted || result == null || !searchEnabled) return;
     setState(() {
+      webContext.clear();
       page = result;
       if (field.text.trim().startsWith('https://')) field.clear();
     });
     inputFocus.requestFocus();
   }
 
+  final webContext = WebContext();
   WebLookup? lookup;
   String? webStatus;
   bool get webAllowed =>
@@ -168,6 +172,7 @@ class _AskState extends ConsumerState<AskScreen> {
     final enable = !autoWeb;
     if (enable &&
         !await confirmWeb('Turn on web search?', webNotice, 'Turn on')) return;
+    webContext.clear();
     await Plan.prefs.setBool(autoWebKey, enable);
     if (mounted) setState(() {});
   }
@@ -213,7 +218,9 @@ class _AskState extends ConsumerState<AskScreen> {
       if (!ok || !mounted || busy) return;
     }
     final source = link == null && searchEnabled ? page : null;
+    if (!automatic || link != null || source != null) webContext.clear();
     if (link == null && source == null && TaskTime.request(q)) {
+      webContext.clear();
       await reminders(context, q);
       return;
     }
@@ -234,6 +241,7 @@ class _AskState extends ConsumerState<AskScreen> {
     try {
       final direct = link == null && source == null ? instantAnswer(q) : null;
       if (direct != null) {
+        webContext.clear();
         window.remember(q, direct);
         messages.add(('Thinkly', direct));
         return;
@@ -241,6 +249,7 @@ class _AskState extends ConsumerState<AskScreen> {
       final request =
           link == null && source == null ? TaskLookup.parse(q) : null;
       if (request != null) {
+        webContext.clear();
         final items = await tracked();
         if (mounted) {
           final answer = request.answer(items, DateTime.now());
@@ -251,6 +260,10 @@ class _AskState extends ConsumerState<AskScreen> {
       }
       final planning =
           RegExp(r'^plan my day[.!?]?$', caseSensitive: false).hasMatch(q);
+      if (planning) webContext.clear();
+      final resolved = automatic && link == null && source == null && !planning
+          ? webContext.resolve(q)
+          : q;
       WebAnswer? evidence = source == null ? null : WebAnswer([source]);
       if (link != null || (automatic && source == null && !planning)) {
         final fetch = WebLookup();
@@ -265,8 +278,21 @@ class _AskState extends ConsumerState<AskScreen> {
             final result = await fetch.read(link.uri);
             evidence = WebAnswer([result]);
           } else {
+            final gold = GoldRequest.parse(resolved);
+            if (gold != null) {
+              report('Checking ${gold.market} gold prices…');
+              String? quote;
+              try {
+                final data = await fetch.read(gold.uri);
+                quote = gold.format(data, DateTime.now());
+              } catch (_) {
+                quote = null;
+              }
+              if (mounted) messages.add(('Thinkly', quote ?? gold.unavailable));
+              return;
+            }
             report('Searching the web…');
-            evidence = await fetch.search(q, report);
+            evidence = await fetch.search(resolved, report);
           }
         } catch (e) {
           if (mounted)
@@ -327,7 +353,7 @@ class _AskState extends ConsumerState<AskScreen> {
       final reply = await ref.read(llmServiceProvider).askChat(
         evidence == null ? window : ChatWindow(),
         evidence != null
-            ? evidence.prompt(link?.question ?? q)
+            ? evidence.prompt(link?.question ?? resolved)
             : ReplyPolicy.prompt(
                 question,
                 '',
@@ -447,6 +473,7 @@ class _AskState extends ConsumerState<AskScreen> {
                 await context.push('/settings');
                 if (mounted)
                   setState(() {
+                    webContext.clear();
                     if (!searchEnabled) page = null;
                   });
               }

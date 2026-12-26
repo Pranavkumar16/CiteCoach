@@ -18,7 +18,7 @@ Create practice questions, save a reusable action for a recurring task or set a 
 
 **Choose when to go online**
 
-Chat offline by default. In Ask, turn on Web to send general questions to DuckDuckGo, with Bing as a fallback. Thinkly requests up to three public pages and shows sources in chat. A direct link can also be read once with your permission. Sites receive the requested URL and your IP address. Keep sensitive text offline and check important answers against their sources.
+Chat offline by default. In Ask, turn on Web to send general questions to DuckDuckGo, with Bing as a fallback. Short follow-ups can include your preceding web question. Thinkly checks supported gold prices on GoldRate24. For general searches it requests up to three public pages and shows sources in chat. A direct link can also be read once with your permission. Sites receive the requested URL and your IP address. Keep sensitive text offline and check important answers against their sources.
 
 **Free and Pro**
 
