@@ -1,3 +1,4 @@
+import '../core/services/storage_service.dart' show storageServiceProvider;
 import '../features/thinkly/study.dart';
 import '../features/thinkly/agents_home.dart';
 import '../features/thinkly/dashboard.dart';
@@ -98,6 +99,11 @@ GoRouter createRouter(Ref ref) {
           !isSetupCompleted &&
           setupState.currentStep != SetupStep.splash) {
         return setupState.currentStep.routePath;
+      }
+      if (currentPath == AppRoutes.splash &&
+          isSetupCompleted &&
+          !ref.read(storageServiceProvider).hasSeenIntro) {
+        return null;
       }
       if (isSetupCompleted && isSetupPath) return AppRoutes.home;
       if (!isSetupCompleted && !isSetupPath)
