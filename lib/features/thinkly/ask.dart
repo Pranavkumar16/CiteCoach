@@ -1,3 +1,4 @@
+import 'web_lookup.dart';
 import 'web_page.dart';
 import 'optional_search.dart';
 import 'package:flutter/services.dart';
@@ -157,6 +158,37 @@ class _AskState extends ConsumerState<AskScreen> {
     inputFocus.requestFocus();
   }
 
+  WebLookup? lookup;
+  String? webStatus;
+  bool get webAllowed =>
+      widget.role == null &&
+      widget.instruction == null &&
+      widget.initialText == null;
+  Future<void> toggleWeb() async {
+    final enable = !autoWeb;
+    if (enable &&
+        !await confirmWeb('Turn on web search?', webNotice, 'Turn on')) return;
+    await Plan.prefs.setBool(autoWebKey, enable);
+    if (mounted) setState(() {});
+  }
+
+  Future<bool> confirmWeb(String title, String message, String action) async {
+    return await showDialog<bool>(
+            context: context,
+            builder: (ctx) => AlertDialog(
+                    title: Text(title),
+                    content: Text(message),
+                    actions: [
+                      TextButton(
+                          onPressed: () => Navigator.pop(ctx, false),
+                          child: const Text('Cancel')),
+                      FilledButton(
+                          onPressed: () => Navigator.pop(ctx, true),
+                          child: Text(action))
+                    ])) ??
+        false;
+  }
+
   Future<void> send() async {
     final q = field.text.trim();
     if (busy || q.isEmpty) return;
@@ -164,8 +196,24 @@ class _AskState extends ConsumerState<AskScreen> {
       window.clear();
       previousContext = LocalMemory.value;
     }
-    final source = searchEnabled ? page : null;
-    if (source == null && TaskTime.request(q)) {
+    final automatic = webAllowed && autoWeb;
+    LinkQuestion? link;
+    try {
+      link = LinkQuestion.parse(q);
+    } on FormatException catch (e) {
+      ScaffoldMessenger.of(context)
+          .showSnackBar(SnackBar(content: Text(e.message)));
+      return;
+    }
+    if (link != null && !automatic) {
+      final ok = await confirmWeb(
+          'Read ${link.uri.host}?',
+          'Thinkly will fetch this link once. The site sees the URL and your IP. Your question stays on your phone.',
+          'Read once');
+      if (!ok || !mounted || busy) return;
+    }
+    final source = link == null && searchEnabled ? page : null;
+    if (link == null && source == null && TaskTime.request(q)) {
       await reminders(context, q);
       return;
     }
@@ -179,17 +227,19 @@ class _AskState extends ConsumerState<AskScreen> {
       timing = '';
       readNext = voice;
       voice = false;
+      if (link != null) page = null;
       messages.add(('You', q));
     });
     bottom();
     try {
-      final direct = source == null ? instantAnswer(q) : null;
+      final direct = link == null && source == null ? instantAnswer(q) : null;
       if (direct != null) {
         window.remember(q, direct);
         messages.add(('Thinkly', direct));
         return;
       }
-      final request = source == null ? TaskLookup.parse(q) : null;
+      final request =
+          link == null && source == null ? TaskLookup.parse(q) : null;
       if (request != null) {
         final items = await tracked();
         if (mounted) {
@@ -199,7 +249,56 @@ class _AskState extends ConsumerState<AskScreen> {
         }
         return;
       }
+      final planning =
+          RegExp(r'^plan my day[.!?]?$', caseSensitive: false).hasMatch(q);
+      WebAnswer? evidence = source == null ? null : WebAnswer([source]);
+      if (link != null || (automatic && source == null && !planning)) {
+        final fetch = WebLookup();
+        lookup = fetch;
+        void report(String label) {
+          if (mounted) setState(() => webStatus = label);
+        }
+
+        try {
+          if (link != null) {
+            report('Reading ${link.uri.host}…');
+            final result = await fetch.read(link.uri);
+            evidence = WebAnswer([result]);
+          } else {
+            report('Searching the web…');
+            evidence = await fetch.search(q, report);
+          }
+        } catch (e) {
+          if (mounted)
+            messages.add((
+              'Thinkly',
+              e is FormatException
+                  ? e.message
+                  : 'The web lookup failed. Check your connection or try a public page that works without signing in.'
+            ));
+          return;
+        } finally {
+          fetch.cancel();
+          lookup = null;
+          webStatus = null;
+        }
+        if (!mounted) return;
+      }
+      // A bare link should always show a verifiable extract, including
+      // on devices where a small model struggles to summarise a page.
+      if (link != null &&
+          evidence != null &&
+          (q == link.uri.toString() ||
+              q == link.uri.host ||
+              q == 'https://${link.uri.host}')) {
+        messages.add(('Thinkly', evidence.preview));
+        return;
+      }
       if (!ref.read(setupProvider).isModelDownloaded) {
+        if (evidence != null) {
+          messages.add(('Thinkly', evidence.preview));
+          return;
+        }
         messages.add((
           'Thinkly',
           'Finish AI setup in Settings for general questions.',
@@ -207,8 +306,7 @@ class _AskState extends ConsumerState<AskScreen> {
         return;
       }
       var question = q;
-      if (source == null &&
-          RegExp(r'^plan my day[.!?]?$', caseSensitive: false).hasMatch(q)) {
+      if (evidence == null && planning) {
         final tasks = await tracked();
         if (!mounted) return;
         if (!tasks.any((t) => t['done'] != true)) {
@@ -227,9 +325,9 @@ class _AskState extends ConsumerState<AskScreen> {
       if (!mounted) return;
       setState(() => generating = true);
       final reply = await ref.read(llmServiceProvider).askChat(
-        source == null ? window : ChatWindow(),
-        source != null
-            ? source.prompt(q)
+        evidence == null ? window : ChatWindow(),
+        evidence != null
+            ? evidence.prompt(link?.question ?? q)
             : ReplyPolicy.prompt(
                 question,
                 '',
@@ -252,12 +350,12 @@ class _AskState extends ConsumerState<AskScreen> {
         messages.add((
           'Thinkly',
           reply.isSuccess
-              ? (source == null
-                  ? reply.response
-                  : "${reply.response}\n\nSource · ${source.uri.host}${source.uri.path}")
-              : draft.trim().isEmpty
-                  ? (reply.error ?? 'Answer interrupted.')
-                  : '${draft.trimRight()}\n\n[Incomplete reply]'
+              ? reply.response + (evidence?.sources ?? '')
+              : evidence != null
+                  ? evidence.preview
+                  : draft.trim().isEmpty
+                      ? (reply.error ?? 'Answer interrupted.')
+                      : '${draft.trimRight()}\n\n[Incomplete reply]'
         ));
         if (first != null) {
           String seconds(int ms) => (ms / 1000).toStringAsFixed(1);
@@ -269,7 +367,9 @@ class _AskState extends ConsumerState<AskScreen> {
       if (mounted)
         messages.add((
           'Thinkly',
-          'I couldn’t answer. Check offline access and try again.',
+          automatic || link != null
+              ? 'Could not complete the web answer. Try again.'
+              : 'I couldn’t answer. Check offline access and try again.',
         ));
     } finally {
       buffer.reset();
@@ -286,6 +386,7 @@ class _AskState extends ConsumerState<AskScreen> {
 
   @override
   void dispose() {
+    lookup?.cancel();
     buffer.reset();
     inputFocus.dispose();
     field.dispose();
@@ -323,6 +424,16 @@ class _AskState extends ConsumerState<AskScreen> {
             icon: Icon(options ? Icons.close : Icons.tune),
             onPressed: busy ? null : () => setState(() => options = !options),
           ),
+          if (webAllowed)
+            TextButton.icon(
+                onPressed: busy ? null : toggleWeb,
+                style: TextButton.styleFrom(
+                    minimumSize: const Size(48, 40),
+                    padding: const EdgeInsets.symmetric(horizontal: 6),
+                    backgroundColor: autoWeb ? colors.primaryContainer : null),
+                icon: Icon(autoWeb ? Icons.public : Icons.public_off, size: 18),
+                label: Text(autoWeb ? 'Web on' : 'Web off',
+                    style: const TextStyle(fontSize: 12))),
           if (searchEnabled)
             IconButton(
                 tooltip: 'Read website',
@@ -486,9 +597,10 @@ class _AskState extends ConsumerState<AskScreen> {
                     SuggestReminders(messages.last.$2),
                   if (busy)
                     ReplyStatus(
-                      partial.isEmpty
-                          ? 'Working on your phone…'
-                          : 'Writing your answer…',
+                      webStatus ??
+                          (partial.isEmpty
+                              ? 'Working on your phone…'
+                              : 'Writing your answer…'),
                     ),
                 ],
               ),
@@ -553,7 +665,11 @@ class _AskState extends ConsumerState<AskScreen> {
                     textInputAction: TextInputAction.send,
                     onSubmitted: (_) => send(),
                     decoration: InputDecoration(
-                      hintText: 'Type your question',
+                      hintText: page != null
+                          ? 'Ask about this page'
+                          : webAllowed && autoWeb
+                              ? 'Search or paste a link'
+                              : 'Type your question',
                       prefixIcon: IconButton(
                         tooltip: 'Speak',
                         icon: const Icon(Icons.mic_none),

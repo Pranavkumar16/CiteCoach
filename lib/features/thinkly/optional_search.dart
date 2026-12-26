@@ -5,6 +5,11 @@ import 'web_page.dart';
 const searchKey = 'ask.websiteReading';
 bool get searchEnabled => Plan.prefs.getBool(searchKey) ?? false;
 
+const autoWebKey = 'ask.autoWeb';
+bool get autoWeb => Plan.prefs.getBool(autoWebKey) ?? false;
+const webNotice =
+    'When Web is on, general questions go to DuckDuckGo, with Bing as a fallback. Thinkly reads up to three results. Links go directly to the site. Sites see your IP address. Avoid private details.';
+
 class OptionalSearch extends StatefulWidget {
   const OptionalSearch(this.draft, {super.key, this.page});
   final String draft;

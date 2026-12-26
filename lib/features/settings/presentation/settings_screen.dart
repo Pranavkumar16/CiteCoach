@@ -74,8 +74,17 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
       body: ListView(
         children: [
           SwitchListTile(
+            title: const Text('Automatic web search in Ask'),
+            subtitle: const Text(webNotice),
+            value:autoWeb,
+            onChanged:(value)async{
+              await Plan.prefs.setBool(autoWebKey,value);
+              if(mounted)setState((){});
+            },
+          ),
+          SwitchListTile(
             title: const Text('Website reading'),
-            subtitle: Text(searchEnabled ? 'Tap the globe in Ask to read a public page inside Thinkly. Only Read connects to the site.' : 'Off by default. Turn on to read public links in Ask.'),
+            subtitle: Text(searchEnabled ? 'Tap the globe in Ask to read a public page inside Thinkly. Use this to attach one page manually.' : 'Off by default. Turn on to read public links in Ask.'),
             value: searchEnabled,
             onChanged:(value) async {
               final ok=await Plan.prefs.setBool(searchKey,value);
@@ -493,7 +502,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
               Text('• Your conversations stay on your device'),
               SizedBox(height: 12),
               Text(
-                'Model setup uses the internet. Website reading is optional. When you tap Read, the site receives your request and IP address. Questions stay on your phone.',
+                'Model setup uses the internet. Website reading is optional. Web search sends general questions to DuckDuckGo or Bing. Sites receive the request and your IP address.',
               ),
             ],
           ),
