@@ -26,6 +26,8 @@ jobs:
           bash scripts/setup_llama.sh
           bash scripts/voice.sh
           flutter pub get
+      - name: Check Pro controls and payment state
+        run: flutter test --no-pub test/plan_release_test.dart
       - name: Compile release bundle
         run: |
           flutter build appbundle --release --target-platform android-arm64

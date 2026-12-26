@@ -23,4 +23,33 @@ void main() {
     expect(Plan.pro, isFalse);
     expect(tester.takeException(), isNull);
   });
+
+  testWidgets('Only a confirmed Play price can start checkout', (tester) async {
+    final calls = <String>[];
+    final messenger = TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+    messenger.setMockMethodCallHandler(Plan.play, (call) async {
+      calls.add(call.method);
+      if (call.method == 'buy') expect(call.arguments, r'S$29.99');
+      return null;
+    });
+    addTearDown(() {
+      Plan.price = null;
+      Plan.pending = false;
+      messenger.setMockMethodCallHandler(Plan.play, null);
+    });
+    SharedPreferences.setMockInitialValues({});
+    Plan.init(await SharedPreferences.getInstance());
+    Plan.price = null;
+    await Plan.request('buy');
+    expect(calls, isEmpty);
+    Plan.price = r'S$29.99';
+    Plan.pending = true;
+    await Plan.request('buy');
+    expect(calls, isEmpty);
+    Plan.pending = false;
+    await Plan.request('buy');
+    await Plan.request('restore');
+    expect(calls, ['buy', 'restore']);
+    expect(Plan.pro, isFalse);
+  });
 }
